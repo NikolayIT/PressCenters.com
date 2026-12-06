@@ -3,6 +3,8 @@
     using System;
     using System.Collections.Generic;
     using System.Globalization;
+    using System.Linq;
+    using System.Net;
 
     using AngleSharp.Dom;
 
@@ -51,6 +53,17 @@
 
             this.NormalizeUrlsRecursively(contentElement);
             var content = contentElement.InnerHtml.Trim();
+
+            // The documents attached to a news are listed under its text (some old news are nothing else).
+            var attachments = document.QuerySelectorAll(".news-article a.page-document")
+                .Where(x => x.Closest(".page-rich-text") == null)
+                .Select(x => (Url: this.NormalizeUrl(x.GetAttribute("href")), Name: (x.QuerySelector(".page-document-title") ?? x).TextContent.Trim()))
+                .Where(x => x.Url != null)
+                .ToList();
+            if (attachments.Any())
+            {
+                content += $"<ul>{string.Concat(attachments.Select(x => $"<li><a href=\"{WebUtility.HtmlEncode(x.Url)}\">{WebUtility.HtmlEncode(x.Name)}</a></li>"))}</ul>";
+            }
 
             return new RemoteNews(title, content, time, imageUrl);
         }

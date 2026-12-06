@@ -92,7 +92,14 @@ namespace PressCenters.Services.Sources
             // Title
             publication.Title = publication.Title?.Trim().Replace("  ", " ");
 
-            // Content
+            // Content (with the e-mail addresses Cloudflare hides shown)
+            if (publication.Content?.Contains("email-protection") == true || publication.Content?.Contains("data-cfemail") == true)
+            {
+                var contentDocument = this.Parser.ParseDocument($"<html><body>{publication.Content}</body></html>");
+                DecodeCloudflareEmails(contentDocument.Body);
+                publication.Content = contentDocument.Body.InnerHtml;
+            }
+
             publication.Content = publication.Content?.Trim();
 
             // Post date
@@ -125,6 +132,26 @@ namespace PressCenters.Services.Sources
             return publication;
         }
 
+        // Cloudflare's e-mail obfuscation: the bytes of the address, XOR-ed with the first one, in hex.
+        internal static string DecodeCloudflareEmail(string encoded)
+        {
+            if (string.IsNullOrEmpty(encoded) || encoded.Length < 4 || encoded.Length % 2 != 0
+                || !Regex.IsMatch(encoded, "^[0-9a-fA-F]+$"))
+            {
+                return null;
+            }
+
+            var key = Convert.ToByte(encoded.Substring(0, 2), 16);
+            var bytes = new byte[(encoded.Length / 2) - 1];
+            for (var i = 0; i < bytes.Length; i++)
+            {
+                bytes[i] = (byte)(Convert.ToByte(encoded.Substring((i + 1) * 2, 2), 16) ^ key);
+            }
+
+            var email = Encoding.UTF8.GetString(bytes);
+            return email.Contains('@') ? email : null;
+        }
+
         internal virtual string ExtractIdFromUrl(string url)
         {
             var uri = new Uri(url.Trim().Trim('/'));
@@ -136,6 +163,46 @@ namespace PressCenters.Services.Sources
         // relay failover in ReadStringFromUrl would hand that page to the parser. A source that knows its site's
         // challenge page recognizes it here, and the next relay is tried instead.
         internal virtual bool IsChallengePage(string content) => false;
+
+        /// <summary>
+        /// Shows the e-mail addresses that Cloudflare hides as "[email protected]" (the site's script decodes them in
+        /// the browser): the address is in the data-cfemail attribute and after the "#" of a /cdn-cgi/l/email-protection
+        /// link. A hidden address becomes its text, and a link to the protection page a mailto: link.
+        /// </summary>
+        protected static void DecodeCloudflareEmails(IElement element)
+        {
+            foreach (var link in element.QuerySelectorAll("a[href*='/cdn-cgi/l/email-protection']").ToList())
+            {
+                var href = link.GetAttribute("href");
+                var hash = href.IndexOf('#');
+                var email = (hash >= 0 ? DecodeCloudflareEmail(href.Substring(hash + 1)) : null)
+                            ?? DecodeCloudflareEmail((link.QuerySelector("[data-cfemail]") ?? link).GetAttribute("data-cfemail"));
+                if (email != null)
+                {
+                    link.SetAttribute("href", $"mailto:{email}");
+                }
+            }
+
+            foreach (var hidden in element.QuerySelectorAll("[data-cfemail]").ToList())
+            {
+                var email = DecodeCloudflareEmail(hidden.GetAttribute("data-cfemail"));
+                if (email == null)
+                {
+                    continue;
+                }
+
+                if (hidden.LocalName == "a")
+                {
+                    hidden.RemoveAttribute("data-cfemail");
+                    hidden.RemoveAttribute("class");
+                    hidden.TextContent = email;
+                }
+                else
+                {
+                    hidden.Replace(hidden.Owner.CreateTextNode(email));
+                }
+            }
+        }
 
         protected abstract RemoteNews ParseDocument(IDocument document, string url);
 

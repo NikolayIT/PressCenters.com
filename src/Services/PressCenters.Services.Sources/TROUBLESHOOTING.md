@@ -164,14 +164,23 @@ unprotected RSS/sitemap feed — see the escape hatch above).
 - **СДВР** is a section of mvr.bg (`MvrBgSdvrSource : MvrBgBaseSource`); its news are not in the ministry's lists.
 - **ДАНС** shows no publication date anywhere, so a news is dated by the first past date in its text (the day of the
   operation it reports); one without a date gets "now" in `GetLatestPublications` and the next newer news' date in a backfill.
+  Every list page carries the four newest news after its fourth one (and a page past the last one only them), so the
+  backfill reads the list with `GetPublicationsFromListPages` (each news once). About half the ids under `/bg/news/{id}`
+  are not in the list: budgets, draft regulations, procurement, AML notices; they are left out.
+- **Сметна палата** shows its last list page again past it (`GetPublicationsFromListPages` too); the list starts in 2024-01.
 - **ЦИК**'s releases have no pages: each is shown whole in `/bg/messages?p=N` as `<article id="message-N">` under a
   generic "Съобщение" heading. `ParseMessages` reads them from the list; the title is the release's bold opening
-  lines, else its first sentence. cik.bg is behind Cloudflare and needs `CheckCertificateRevocation` (the relays
+  lines, else its first sentence (also past a short opening line such as "С Ъ О Б Щ Е Н И Е" or "ВАЖНО!", which
+  stays in the text). cik.bg is behind Cloudflare and needs `CheckCertificateRevocation` (the relays
   get 403 too), so it may fail on the WS2019 server like МОН and БФС.
 - **БСК** pages its list by posting a form (`page=N`), and a page past the last one shows the last one again, so
   `GetAllPublications` stops when a page brings no new links. It has ~16,600 news back to 2003.
-- **НЗОК** hides e-mails behind Cloudflare's `data-cfemail` (decoded in the source) and puts a carousel's buttons
-  in the text. **Булгаргаз** heads some releases just "Прессъобщение": the first sentence is the title then.
+- **АСП** lists a news' attached documents (`a.page-document`) under its text: they are appended as links (some old
+  news are nothing else).
+- **E-mails hidden by Cloudflare** ("[email protected]", `data-cfemail` / `/cdn-cgi/l/email-protection#...`) are decoded
+  for every source in `BaseSource.GetPublication` (ЦИК calls `DecodeCloudflareEmails` itself). Before 2026-12-06 they
+  were stored hidden: ~1,000 older news of МВР, МВнР, БФС, Биволъ, МОН, ИПИ, ВСС, НАП, МФ, НСИ, КЗК and others.
+- **НЗОК** puts a carousel's buttons in the text. **Булгаргаз** heads some releases just "Прессъобщение": the first sentence is the title then.
   **АЕЦ "Козлодуй"** writes its titles in capitals.
 
 ## Quick checklist

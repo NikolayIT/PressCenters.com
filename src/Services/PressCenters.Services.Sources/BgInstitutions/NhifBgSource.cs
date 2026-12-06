@@ -61,58 +61,11 @@
 
             // Its pictures carry resizing parameters (?auto=compress&w=1260...): the address without them is the original.
             var imageUrl = contentElement.QuerySelector("img")?.GetAttribute("src")?.Split('?')[0];
-            DecodeCloudflareEmails(contentElement);
 
             this.NormalizeUrlsRecursively(contentElement);
             var content = contentElement.InnerHtml.Trim();
 
             return new RemoteNews(title, content, time, imageUrl);
-        }
-
-        // Cloudflare hides e-mail addresses as "[email protected]", with the address XOR-encoded in data-cfemail (the first
-        // byte is the key) and in the link's /cdn-cgi/l/email-protection#... address.
-        private static void DecodeCloudflareEmails(IElement contentElement)
-        {
-            foreach (var element in contentElement.QuerySelectorAll("[data-cfemail]").ToList())
-            {
-                var email = DecodeCloudflareEmail(element.GetAttribute("data-cfemail"));
-                if (email == null)
-                {
-                    continue;
-                }
-
-                var link = element.Closest("a");
-                if (link != null && link.GetAttribute("href")?.Contains("email-protection") == true)
-                {
-                    link.SetAttribute("href", $"mailto:{email}");
-                }
-
-                element.Replace(element.Owner.CreateTextNode(email));
-            }
-        }
-
-        private static string DecodeCloudflareEmail(string encoded)
-        {
-            if (string.IsNullOrEmpty(encoded) || encoded.Length < 4 || encoded.Length % 2 != 0)
-            {
-                return null;
-            }
-
-            try
-            {
-                var key = Convert.ToByte(encoded.Substring(0, 2), 16);
-                var chars = new char[(encoded.Length / 2) - 1];
-                for (var i = 0; i < chars.Length; i++)
-                {
-                    chars[i] = (char)(Convert.ToByte(encoded.Substring((i + 1) * 2, 2), 16) ^ key);
-                }
-
-                return new string(chars);
-            }
-            catch (FormatException)
-            {
-                return null;
-            }
         }
     }
 }

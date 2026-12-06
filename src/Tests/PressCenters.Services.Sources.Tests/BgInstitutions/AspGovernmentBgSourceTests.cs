@@ -36,6 +36,18 @@
         }
 
         [Fact]
+        public void ParseRemoteNewsShouldListTheAttachedDocuments()
+        {
+            var provider = new AspGovernmentBgSource();
+            var news = provider.GetPublication("https://asp.government.bg/bg/novini-i-akcenti-asp/informatsiya-po-proekt-i-az-imam-semeystvo/");
+            Assert.Equal("ИНФОРМАЦИЯ ПО ПРОЕКТ „И АЗ ИМАМ СЕМЕЙСТВО”", news.Title);
+            Assert.Equal(new DateTime(2012, 8, 16), news.PostDate);
+            Assert.Contains(">za website_ASP_Priemime.doc</a></li></ul>", news.Content);
+            Assert.Contains("<a href=\"https://asp.government.bg/uploaded/files/external/", news.Content);
+            Assert.DoesNotContain("word48.svg", news.Content);
+        }
+
+        [Fact]
         public void GetNewsShouldReturnResults()
         {
             var provider = new AspGovernmentBgSource();

@@ -16,6 +16,10 @@
     {
         private const int MaxTitleLength = 200;
 
+        // An opening line with fewer letters ("СЪОБЩЕНИЕ", "С Ъ О Б Щ Е Н И Е", "ВАЖНО!", "ДО ВСИЧКИ ОИК") says nothing
+        // of the release, so it is not the title.
+        private const int MinTitleLetters = 20;
+
         private static readonly HashSet<string> Abbreviations = new HashSet<string>
         {
             "проф", "инж", "напр", "млрд", "обл", "общ", "стр", "вкл",
@@ -69,6 +73,7 @@
                     continue;
                 }
 
+                DecodeCloudflareEmails(contentElement);
                 this.NormalizeUrlsRecursively(contentElement);
                 result.Add(
                     new RemoteNews(title, contentElement.InnerHtml.Trim(), date.Date == DateTime.Now.Date ? DateTime.Now : date, null)
@@ -115,7 +120,8 @@
             // become the title, and are left out of the content.
             var heading = paragraphs.TakeWhile(IsBold).Take(3).ToList();
             var headingText = string.Join(" ", heading.Select(TextOf));
-            if (heading.Count > 0 && headingText.Length <= MaxTitleLength && heading.Count < paragraphs.Count)
+            if (heading.Count > 0 && heading.Count < paragraphs.Count
+                && Squash(headingText).Length >= MinTitleLetters && headingText.Length <= MaxTitleLength)
             {
                 foreach (var paragraph in heading)
                 {
@@ -125,7 +131,9 @@
                 return headingText;
             }
 
-            return FirstSentence(TextOf(paragraphs[0]));
+            // Otherwise the first sentence of the text, past a short opening line (which stays in the content).
+            var text = paragraphs.Select(TextOf).FirstOrDefault(x => Squash(x).Length >= MinTitleLetters) ?? TextOf(paragraphs[0]);
+            return FirstSentence(text);
         }
 
         // The first sentence, not cut at an abbreviation ("28 октомври 2026 г. (сряда)", "на основание чл. 57").
