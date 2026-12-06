@@ -1,6 +1,7 @@
 ﻿namespace PressCenters.Web
 {
     using System;
+    using System.Collections.Generic;
     using System.Globalization;
     using System.IO;
     using System.Linq;
@@ -10,6 +11,7 @@
     using Hangfire.Console;
     using Hangfire.Dashboard;
     using Hangfire.SqlServer;
+    using Hangfire.Storage;
 
     using Microsoft.AspNetCore.Builder;
     using Microsoft.AspNetCore.Hosting;
@@ -45,6 +47,8 @@
 
     public class Startup
     {
+        private const string SourceJobIdPrefix = "GetLatestPublicationsJob_";
+
         private readonly IConfiguration configuration;
         private readonly IWebHostEnvironment env;
 
@@ -146,7 +150,11 @@
             services.AddTransient<ISlugGenerator, SlugGenerator>();
         }
 
-        public void Configure(IApplicationBuilder app, IWebHostEnvironment env, IRecurringJobManager recurringJobManager)
+        public void Configure(
+            IApplicationBuilder app,
+            IWebHostEnvironment env,
+            IRecurringJobManager recurringJobManager,
+            JobStorage jobStorage)
         {
             MappingConfig.RegisterMappings(typeof(ErrorViewModel).GetTypeInfo().Assembly);
 
@@ -156,7 +164,7 @@
                 var dbContext = serviceScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
                 dbContext.Database.Migrate();
                 ApplicationDbContextSeeder.Seed(dbContext, serviceScope.ServiceProvider);
-                SeedHangfireJobs(recurringJobManager, dbContext);
+                SeedHangfireJobs(recurringJobManager, jobStorage, dbContext);
             }
 
             if (env.IsDevelopment())
@@ -226,27 +234,36 @@
             });
         }
 
-        private static void SeedHangfireJobs(IRecurringJobManager recurringJobManager, ApplicationDbContext dbContext)
+        private static void SeedHangfireJobs(
+            IRecurringJobManager recurringJobManager,
+            JobStorage jobStorage,
+            ApplicationDbContext dbContext)
         {
             recurringJobManager.AddOrUpdate<DbCleanupJob>("DbCleanupJob", x => x.Work(), Cron.Weekly);
             recurringJobManager.AddOrUpdate<MainNewsGetterJob>("MainNewsGetterJob", x => x.Work(null), "*/2 * * * *");
 
-            // A recurring job stays in Hangfire's storage after its source is retired or deleted, and keeps running every
-            // 10 minutes, so such a source's job is removed rather than just not registered.
-            var sources = dbContext.Sources.IgnoreQueryFilters().ToList();
+            var jobIds = new HashSet<string>();
+            var sources = dbContext.Sources.ToList().Where(x => !SourcesSeeder.RetiredTypeNames.Contains(x.TypeName));
             foreach (var source in sources)
             {
-                var jobId = $"GetLatestPublicationsJob_{source.Id}_{source.ShortName}";
-                if (source.IsDeleted || SourcesSeeder.RetiredTypeNames.Contains(source.TypeName))
-                {
-                    recurringJobManager.RemoveIfExists(jobId);
-                    continue;
-                }
-
+                var jobId = $"{SourceJobIdPrefix}{source.Id}_{source.ShortName}";
+                jobIds.Add(jobId);
                 recurringJobManager.AddOrUpdate<GetLatestPublicationsJob>(
                     jobId,
                     x => x.Work(source.TypeName, null),
                     "*/10 * * * *");
+            }
+
+            // A recurring job stays in Hangfire's storage, running every 10 minutes, after its source is retired or deleted,
+            // and after the source's short name (part of the job id) is changed: МИДТ and КОНПИ were fetched twice each run
+            // by their jobs under the old names "МЕУ" and "КПКОНПИ". So every source job not registered above is removed.
+            using var connection = jobStorage.GetConnection();
+            foreach (var job in connection.GetRecurringJobs())
+            {
+                if (job.Id.StartsWith(SourceJobIdPrefix, StringComparison.Ordinal) && !jobIds.Contains(job.Id))
+                {
+                    recurringJobManager.RemoveIfExists(job.Id);
+                }
             }
         }
 

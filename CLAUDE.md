@@ -97,7 +97,7 @@ class name). On startup `Startup.Configure` runs `dbContext.Database.Migrate()`,
 - `DbCleanupJob` — weekly.
 
 To stop a source whose site section is gone or abandoned, add its `TypeName` to `SourcesSeeder.RetiredTypeNames`
-(keep its seeder row and class): `SeedHangfireJobs` then removes its job (as it does for a soft-deleted row) while the
+(keep its seeder row and class): `SeedHangfireJobs` then removes its job (it removes every `GetLatestPublicationsJob_*` it did not register: a retired or soft-deleted source's, or one under a source's former short name) while the
 source and its news stay on the site. Do not soft-delete such a source: `News.Source` is an optional navigation under
 the soft-delete query filter, so its news would show without a source.
 
