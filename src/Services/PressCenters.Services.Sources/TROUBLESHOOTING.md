@@ -159,6 +159,21 @@ unprotected RSS/sitemap feed — see the escape hatch above).
   the last headline when the title does not change). CNN's "lead-plus-headlines" zone started with a fixed
   "Catch up on today's global news" video card in 2026-11; the provider now takes the first *article* card.
 
+## 5. Quirks of the sources added on 2026-12-06
+
+- **СДВР** is a section of mvr.bg (`MvrBgSdvrSource : MvrBgBaseSource`); its news are not in the ministry's lists.
+- **ДАНС** shows no publication date anywhere, so a news is dated by the first past date in its text (the day of the
+  operation it reports); one without a date gets "now" in `GetLatestPublications` and the next newer news' date in a backfill.
+- **ЦИК**'s releases have no pages: each is shown whole in `/bg/messages?p=N` as `<article id="message-N">` under a
+  generic "Съобщение" heading. `ParseMessages` reads them from the list; the title is the release's bold opening
+  lines, else its first sentence. cik.bg is behind Cloudflare and needs `CheckCertificateRevocation` (the relays
+  get 403 too), so it may fail on the WS2019 server like МОН and БФС.
+- **БСК** pages its list by posting a form (`page=N`), and a page past the last one shows the last one again, so
+  `GetAllPublications` stops when a page brings no new links. It has ~16,600 news back to 2003.
+- **НЗОК** hides e-mails behind Cloudflare's `data-cfemail` (decoded in the source) and puts a carousel's buttons
+  in the text. **Булгаргаз** heads some releases just "Прессъобщение": the first sentence is the title then.
+  **АЕЦ "Козлодуй"** writes its titles in capitals.
+
 ## Quick checklist
 
 1. Run the source's test → note the exact error (status code / assertion / NRE).
