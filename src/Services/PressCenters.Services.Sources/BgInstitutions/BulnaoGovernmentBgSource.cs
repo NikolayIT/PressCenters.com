@@ -20,23 +20,9 @@
         public override IEnumerable<RemoteNews> GetLatestPublications() =>
             this.GetPublications(ListUrl, LinkSelector, count: 5);
 
-        public override IEnumerable<RemoteNews> GetAllPublications()
-        {
-            for (var page = 1; page <= 200; page++)
-            {
-                var news = this.GetPublications($"{ListUrl}?page={page}", LinkSelector, throwOnEmpty: false);
-                Console.WriteLine($"Page {page} => {news.Count} news");
-                if (news.Count == 0)
-                {
-                    yield break;
-                }
-
-                foreach (var remoteNews in news)
-                {
-                    yield return remoteNews;
-                }
-            }
-        }
+        // A page past the last one shows the last one again.
+        public override IEnumerable<RemoteNews> GetAllPublications() =>
+            this.GetPublicationsFromListPages(page => $"{ListUrl}?page={page}", LinkSelector, 200);
 
         protected override RemoteNews ParseDocument(IDocument document, string url)
         {

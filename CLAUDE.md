@@ -65,7 +65,9 @@ organized into folders by category: `BgInstitutions`, `Ministries`, `Municipalit
   on each. The `BaseSource.GetPublications(address, anchorSelector, ...)` helper does this generically.
 - `ParseDocument(IDocument, url)` — parse one article into a `RemoteNews` (title, HTML content, post
   date, image URL). Uses **AngleSharp** for HTML parsing/CSS selectors.
-- Optional: `GetAllPublications()` for full backfills, `ExtractIdFromUrl(url)` override,
+- Optional: `GetAllPublications()` for full backfills (for a paged list, `GetPublicationsFromListPages(page => ..., selector, maxPages)`
+  yields each news once and stops at the first page with nothing new, as many sites repeat a page past the last one),
+  `ExtractIdFromUrl(url)` override,
   `UseProxy => true` (routes fetches through a random relay host via
   `PressCenters.Common.ProxyUrlBuilder` over `GlobalConstants.ProxyHosts`), `UseHttp2`,
   `CheckCertificateRevocation` (the TLS handshake Cloudflare's bot challenge wants; see TROUBLESHOOTING.md),

@@ -160,6 +160,38 @@ namespace PressCenters.Services.Sources
             return news;
         }
 
+        /// <summary>
+        /// Reads the list pages 1, 2, ... (at most <paramref name="maxPages"/>) and yields each news on them once. The list
+        /// ends at the first page that brings no news not seen on the pages before it: past the last page some sites
+        /// show an empty page, others the last page again or just the newest news that every page carries.
+        /// </summary>
+        protected IEnumerable<RemoteNews> GetPublicationsFromListPages(Func<int, string> pageAddress, string anchorSelector, int maxPages)
+        {
+            var seenUrls = new HashSet<string>();
+            for (var page = 1; page <= maxPages; page++)
+            {
+                var document = this.Parser.ParseDocument(this.ReadStringFromUrl($"{this.BaseUrl}{pageAddress(page)}"));
+                var links = document.QuerySelectorAll(anchorSelector)
+                    .Select(x => this.NormalizeUrl(x.GetAttribute("href")))
+                    .Where(x => x != null && seenUrls.Add(x))
+                    .ToList();
+                Console.WriteLine($"Page {page} => {links.Count} news");
+                if (links.Count == 0)
+                {
+                    yield break;
+                }
+
+                foreach (var link in links)
+                {
+                    var news = this.GetPublication(link);
+                    if (news != null)
+                    {
+                        yield return news;
+                    }
+                }
+            }
+        }
+
         protected string GetUrlParameterValue(string url, string parameterName)
         {
             var matches = Regex.Matches(url, @"[\?&](([^&=]+)=([^&=#]*))", RegexOptions.Compiled);
@@ -169,7 +201,7 @@ namespace PressCenters.Services.Sources
             return parameters[parameterName];
         }
 
-        protected string ReadStringFromUrl(string url)
+        protected virtual string ReadStringFromUrl(string url)
         {
             url = new Uri(url).GetLeftPart(UriPartial.Query); // Remove hash fragment
 

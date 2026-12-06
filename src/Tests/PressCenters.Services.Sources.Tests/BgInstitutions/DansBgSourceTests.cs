@@ -64,5 +64,16 @@
             Assert.Equal(5, result.Count);
             Assert.All(result, x => Assert.NotEqual(DateTime.MinValue, x.PostDate));
         }
+
+        [Fact]
+        public void GetAllNewsShouldSkipTheNewestNewsRepeatedOnEveryPage()
+        {
+            // 12 news on a page, each page followed by the same 4 newest ones: 26 news reach into the third page.
+            var provider = new DansBgSource();
+            var result = provider.GetAllPublications().Take(26).ToList();
+            Assert.Equal(26, result.Count);
+            Assert.Equal(26, result.Select(x => x.RemoteId).Distinct().Count());
+            Assert.All(result, x => Assert.NotEqual(DateTime.MinValue, x.PostDate));
+        }
     }
 }

@@ -39,26 +39,18 @@
         public override IEnumerable<RemoteNews> GetAllPublications()
         {
             // A news without a date in its text gets the date of the news listed before it (the next newer one).
+            // Every list page carries the same four newest news after its fourth one, and a page past the last one shows
+            // only them: they must come once, else they would date the undated news after them on every page.
             var lastDate = DateTime.Now;
-            for (var page = 1; page <= 200; page++)
+            foreach (var remoteNews in this.GetPublicationsFromListPages(page => $"bg/news?p={page}", ".news-card__title a", 500))
             {
-                var news = this.GetPublications($"bg/news?p={page}", ".news-card__title a", throwOnEmpty: false);
-                Console.WriteLine($"Page {page} => {news.Count} news");
-                if (news.Count == 0)
+                if (remoteNews.PostDate == DateTime.MinValue)
                 {
-                    yield break;
+                    remoteNews.PostDate = lastDate;
                 }
 
-                foreach (var remoteNews in news)
-                {
-                    if (remoteNews.PostDate == DateTime.MinValue)
-                    {
-                        remoteNews.PostDate = lastDate;
-                    }
-
-                    lastDate = remoteNews.PostDate;
-                    yield return remoteNews;
-                }
+                lastDate = remoteNews.PostDate;
+                yield return remoteNews;
             }
         }
 
