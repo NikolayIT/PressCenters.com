@@ -34,12 +34,17 @@
 
         protected override RemoteNews ParseDocument(IDocument document, string url)
         {
+            // Skip a page without a title or a date (production met some in 2026-11): an exception here failed the whole
+            // run, the other news included.
             var titleElement = document.QuerySelector("h3.post__title");
-            var title = new CultureInfo("bg-BG", false).TextInfo.ToTitleCase(
-                titleElement?.TextContent.ToLower() ?? string.Empty);
-
             var timeAsString = document.QuerySelector(".post__created-at")?.TextContent.Trim();
-            var time = DateTime.Parse(timeAsString, CultureInfo.InvariantCulture);
+            if (string.IsNullOrWhiteSpace(titleElement?.TextContent) || string.IsNullOrWhiteSpace(timeAsString)
+                || !DateTime.TryParse(timeAsString, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+            {
+                return null;
+            }
+
+            var title = new CultureInfo("bg-BG", false).TextInfo.ToTitleCase(titleElement.TextContent.ToLower());
 
             var imageElement = document.QuerySelector(".post__content img");
             var imageUrl = imageElement?.GetAttribute("src");

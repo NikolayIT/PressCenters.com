@@ -132,6 +132,11 @@ namespace PressCenters.Services.Sources
             return WebUtility.UrlDecode(lastSegment);
         }
 
+        // Some bot protections answer a blocked client with a challenge page and HTTP 200 instead of an error, so the
+        // relay failover in ReadStringFromUrl would hand that page to the parser. A source that knows its site's
+        // challenge page recognizes it here, and the next relay is tried instead.
+        internal virtual bool IsChallengePage(string content) => false;
+
         protected abstract RemoteNews ParseDocument(IDocument document, string url);
 
         protected IList<RemoteNews> GetPublications(string address, string anchorSelector, string urlShouldContain = "", int count = 0, bool throwOnEmpty = true)
@@ -213,14 +218,20 @@ namespace PressCenters.Services.Sources
                 return Fetch(url);
             }
 
-            // Relay egress IPs differ in which sites they can reach (some get 403/404-blocked), so try the
-            // hosts in random order and fail over to the next on any error rather than giving up on the first.
+            // Relay egress IPs differ in which sites they can reach (some get 403/404-blocked, some a challenge page),
+            // so try the hosts in random order and fail over to the next on any error rather than giving up on the first.
             Exception lastError = null;
             foreach (var host in GlobalConstants.ProxyHosts.OrderBy(_ => Guid.NewGuid()))
             {
                 try
                 {
-                    return Fetch(ProxyUrlBuilder.WrapWith(url, host));
+                    var content = Fetch(ProxyUrlBuilder.WrapWith(url, host));
+                    if (!this.IsChallengePage(content))
+                    {
+                        return content;
+                    }
+
+                    lastError = new HttpRequestException($"The relay {host} got the site's bot challenge page.");
                 }
                 catch (Exception error)
                 {

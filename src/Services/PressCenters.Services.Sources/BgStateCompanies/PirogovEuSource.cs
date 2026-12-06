@@ -16,32 +16,23 @@
         public override string BaseUrl { get; } = "https://pirogov.eu/";
 
         public override IEnumerable<RemoteNews> GetLatestPublications() =>
-            this.GetPublications("bg/novini_c61", ".main-content h4.news-card-title a", count: 5);
+            this.GetPublications("bg/novini_c61", "main article a", "_p", 5);
 
         public override IEnumerable<RemoteNews> GetAllPublications()
         {
-            for (var page = 1; page <= 12; page++)
+            for (var page = 1; page <= 200; page++)
             {
-                var document = this.Parser.ParseDocument(this.ReadStringFromUrl($"{this.BaseUrl}bg/novini_c61/{page}"));
-                var newsElements = document.QuerySelectorAll(".card-section");
-                var newsCount = 0;
-                foreach (var newsElement in newsElements)
+                var news = this.GetPublications($"bg/novini_c61/{page}", "main article a", "_p", throwOnEmpty: false);
+                Console.WriteLine($"Page {page} => {news.Count} news");
+                if (news.Count == 0)
                 {
-                    var url = this.NormalizeUrl(newsElement.QuerySelector("h4.news-card-title a").Attributes["href"].Value);
-                    var dateAsString = newsElement.QuerySelector(".news-card-date").TextContent.Trim();
-                    var date = DateTime.ParseExact(dateAsString, "dd.MM.yyyy", CultureInfo.InvariantCulture);
-                    var remoteNews = this.GetPublication(url);
-                    if (remoteNews == null)
-                    {
-                        continue;
-                    }
-
-                    newsCount++;
-                    remoteNews.PostDate = date;
-                    yield return remoteNews;
+                    yield break;
                 }
 
-                Console.WriteLine($"Page {page} => {newsCount} news");
+                foreach (var remoteNews in news)
+                {
+                    yield return remoteNews;
+                }
             }
         }
 
@@ -49,18 +40,34 @@
 
         protected override RemoteNews ParseDocument(IDocument document, string url)
         {
-            var titleElement = document.QuerySelector("h1.mt30");
-            var title = titleElement.TextContent.Trim();
+            // The site was redesigned in 2026-11 (same addresses and ids): the header holds the date and the title, a
+            // hero row the lead image and a summary, then the ".prose" body and an optional gallery.
+            var section = document.QuerySelector("main section");
+            var title = section?.QuerySelector("h1.page-title")?.TextContent?.Trim();
+            var timeAsString = section?.QuerySelector("time[datetime]")?.GetAttribute("datetime");
+            var contentElement = section?.QuerySelector(".prose");
+            if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(timeAsString) || contentElement == null)
+            {
+                return null;
+            }
 
-            var imageElement = document.QuerySelector(".main-content .small-12 a.fancybox");
-            var imageUrl = imageElement?.GetAttribute("href")?.Split('?')[0];
+            var time = DateTime.ParseExact(timeAsString.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-            var contentElement = document.QuerySelector(".main-content .small-12");
-            contentElement.RemoveRecursively(imageElement);
+            // The first lightbox link is the lead image when there is one, otherwise the first picture of the gallery.
+            var imageUrl = section.QuerySelector("a.glightbox")?.GetAttribute("href");
+
             this.NormalizeUrlsRecursively(contentElement);
             var content = contentElement.InnerHtml.Trim();
 
-            return new RemoteNews(title, content, DateTime.Now, imageUrl);
+            // Keep the gallery under the text (it is often what the text points to: "Виж галерията").
+            var gallery = contentElement.ParentElement?.QuerySelector(".grid[data-controller=lightbox]");
+            if (gallery != null)
+            {
+                this.NormalizeUrlsRecursively(gallery);
+                content += gallery.OuterHtml;
+            }
+
+            return new RemoteNews(title, content, time, imageUrl);
         }
     }
 }

@@ -81,5 +81,25 @@
             var result = provider.GetLatestPublications();
             Assert.Equal(5, result.Count());
         }
+
+        [Fact]
+        public void GetAllPressNewsShouldReadTheListing()
+        {
+            var provider = new NsiBgPressSource();
+            var result = provider.GetAllPublications().Take(3).ToList();
+            Assert.Equal(3, result.Count);
+            Assert.Equal(3, result.Select(x => x.RemoteId).Distinct().Count());
+            Assert.All(result, x => Assert.Contains("nsi.bg/press-release/", x.OriginalUrl));
+        }
+
+        [Fact]
+        public void GetAllNewsShouldReadTheListing()
+        {
+            var provider = new NsiBgNewsSource();
+            var result = provider.GetAllPublications().Take(3).ToList();
+            Assert.Equal(3, result.Count);
+            Assert.Equal(3, result.Select(x => x.RemoteId).Distinct().Count());
+            Assert.All(result, x => Assert.Contains("nsi.bg/news/", x.OriginalUrl));
+        }
     }
 }

@@ -12,6 +12,10 @@
 
     public abstract class NsiBgBaseSource : BaseSource
     {
+        // The news the old site gave end here; they are in the database under the old site's ids (/bg/content/{id}/).
+        // The new site lists them too, under new ids, so a backfill must not go past this date.
+        internal static readonly DateTime OldSiteLastNewsDate = new DateTime(2022, 10, 4);
+
         public override string BaseUrl { get; } = "https://nsi.bg/";
 
         public override bool UseProxy => true;
@@ -24,6 +28,42 @@
             var links = document.QuerySelectorAll("item link").Select(x => this.NormalizeUrl(x.TextContent)).Take(5);
             var news = links.Select(this.GetPublication).Where(x => x != null).ToList();
             return news;
+        }
+
+        // Walks the paged HTML listing ("news" or "press-release"), newest first: the feeds hold only the last 10 items.
+        public IEnumerable<RemoteNews> GetAllPublicationsFromListing(string listingUrl)
+        {
+            for (var page = 1; page <= 1000; page++)
+            {
+                var document = this.Parser.ParseDocument(this.ReadStringFromUrl($"{this.BaseUrl}{listingUrl}?page={page}"));
+                var links = document.QuerySelectorAll("main .blog-item a")
+                    .Select(x => this.NormalizeUrl(x.GetAttribute("href")))
+                    .Where(x => x != null && Regex.IsMatch(x, @"-\d+/?$"))
+                    .Distinct()
+                    .ToList();
+                Console.WriteLine($"Page {page} => {links.Count} news");
+                if (links.Count == 0)
+                {
+                    yield break;
+                }
+
+                foreach (var link in links)
+                {
+                    var news = this.GetPublication(link);
+                    if (news == null)
+                    {
+                        continue;
+                    }
+
+                    if (news.PostDate < OldSiteLastNewsDate)
+                    {
+                        Console.WriteLine($"Reached the old site's news ({news.PostDate:yyyy-MM-dd})");
+                        yield break;
+                    }
+
+                    yield return news;
+                }
+            }
         }
 
         internal override string ExtractIdFromUrl(string url)
@@ -53,7 +93,8 @@
 
         protected override RemoteNews ParseDocument(IDocument document, string url)
         {
-            var titleElement = document.QuerySelector(".page-title-content h2");
+            // The title moved from <h2> to <h1> in 2026-11; keep the old one for pages still served the old way.
+            var titleElement = document.QuerySelector(".page-title-content h1, .page-title-content h2");
             if (titleElement == null)
             {
                 return null;

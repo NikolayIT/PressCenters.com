@@ -14,6 +14,10 @@
     {
         public override string BaseUrl => "https://www.vks.bg/";
 
+        // Since 2026-11 www.vks.bg does not answer the production server at all (TCP connect timeouts on every run),
+        // while it does answer the relays.
+        public override bool UseProxy => true;
+
         public override IEnumerable<RemoteNews> GetLatestPublications()
             => this.GetPublications("novini.html", "#Content p a", count: 5);
 

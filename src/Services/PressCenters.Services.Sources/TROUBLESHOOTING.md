@@ -37,6 +37,18 @@ The 2026-10 pass found five more migrations, each with its own trap:
   first run with `BACKFILL_MAX_PER_SOURCE` near the expected gap.
 - **McGov**: `/новини/` became a hub of events; the news archive is `/вид-новина/новини/`.
 
+The 2026-12 pass found three more redesigns:
+
+- **Tourism** moved to a new Drupal. The old addresses still answer, but the listing links the carried-over
+  articles under **another transliteration** (`ministur-…` → `ministr-…`, `ъ` dropped) and some under
+  `/bg/content/`, so they would come back as duplicates. The boundary is the Drupal **node id**
+  (`article[data-history-node-id]`): the old site's articles are below 1000000, so `GetAllPublications`
+  stops there. The node id also settles the date: the carried-over articles have their local time marked as
+  UTC (`13:51:00Z` for 13:51), the new ones real UTC.
+- **Pirogov**: new markup, same addresses and `_p{id}` ids; the articles now carry a date.
+- **NSI**: only the title moved (`<h2>` → `<h1>`), which made every article parse to null — silently, as
+  `GetLatestPublicationsFromXml` throws nothing, so no failure ever showed up in Hangfire.
+
 Also watch for a listing that still parses but is no longer the news list (McGov), and for a parser that
 silently falls back to `DateTime.Now` or reads the *modified* date (Mod, Damtn) — the test's date
 assertion is what catches those.
@@ -129,6 +141,23 @@ unprotected RSS/sitemap feed — see the escape hatch above).
   `/Rss/Latest/{id}` the 20 newest news of one source (`pubDate` = the post date).
 - Some are stale because the *category* died, not the scraper: МЗ "Министерски съвет"
   (`/novini/ministerski-savet/` is gone, its last news is from 2023-06) and МЕ "Акценти" (`hot-news.html`, last used 2024-12).
+- **Read production's own errors first.** Every failed run of a source is a `Failed` job in the prod DB, with
+  the exception in the state's data (on 2026-12-06 the oldest kept were 13 days old):
+  `SELECT JSON_VALUE(j.Arguments,'$[0]') AS Src, LEFT(JSON_VALUE(s.Data,'$.ExceptionMessage'),120) AS Msg,
+  COUNT(*), MIN(j.CreatedAt), MAX(j.CreatedAt) FROM HangFire.Job j JOIN HangFire.State s ON s.Id = j.StateId
+  WHERE s.Name = 'Failed' GROUP BY JSON_VALUE(j.Arguments,'$[0]'), LEFT(JSON_VALUE(s.Data,'$.ExceptionMessage'),120)`.
+  **Vks** (2026-11) was green on a dev box but timed out on every production run (TCP connect to
+  `www.vks.bg:443`): an IP block of the server, fixed by `UseProxy`. A source that fails on *some* runs only
+  (Crc, Bnb timeouts) is the site being slow, not broken.
+- **A challenge page with HTTP 200** passes the relay failover (it only moves on after an exception) and reaches
+  the parser, which skips the article. customs.bg's F5 answers some relays with its "TSPD" JavaScript
+  challenge (`window["bobcmn"]`) or a "Request Rejected" page, so about half of the articles were lost per
+  run. A source can recognize its site's challenge page in `IsChallengePage` (`CustomsBgBaseSource`), and the
+  next relay is tried. Don't probe such a site in bursts: the relays are production's too, and after a few
+  dozen requests F5 challenged all four of them.
+- **A main news provider that returns the same item forever** freezes its tile without any error (the job keeps
+  the last headline when the title does not change). CNN's "lead-plus-headlines" zone started with a fixed
+  "Catch up on today's global news" video card in 2026-11; the provider now takes the first *article* card.
 
 ## Quick checklist
 

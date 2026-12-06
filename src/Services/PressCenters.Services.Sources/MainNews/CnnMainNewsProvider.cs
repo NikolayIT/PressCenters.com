@@ -1,27 +1,32 @@
 ﻿namespace PressCenters.Services.Sources.MainNews
 {
+    using System.Linq;
+
+    using AngleSharp.Dom;
+
     public class CnnMainNewsProvider : BaseMainNewsProvider
     {
         public override string BaseUrl => "https://edition.cnn.com";
 
-        public override RemoteMainNews GetMainNews()
+        public override RemoteMainNews GetMainNews() => this.ParseMainNews(this.GetDocument(this.BaseUrl));
+
+        // The top story is the first article card on the homepage. Its zone changes during the day (a "standard" or a
+        // "lead-plus-headlines" container), and since 2026-11 the "lead-plus-headlines" zone may lead with a video card
+        // that never changes ("Catch up on today's global news", /videos/fast/cnni-fast), which froze the tile. So take
+        // the first headline whose card links to an article (container__link--type-article), in document order, and the
+        // first picture of that card (or, failing that, of its zone).
+        internal RemoteMainNews ParseMainNews(IDocument document)
         {
-            var document = this.GetDocument(this.BaseUrl);
+            var headlines = document.QuerySelectorAll(".container__headline-text");
+            var headlineElement = headlines.FirstOrDefault(
+                                      x => x.Closest("a")?.ClassList.Contains("container__link--type-article") == true)
+                                  ?? headlines.FirstOrDefault(x => x.Closest("a")?.GetAttribute("href")?.Contains("/videos/") == false);
 
-            // The homepage leads with a "lead-plus-headlines" zone whose first headline is the top story.
-            // CNN ships both a text-only and an "-with-images" variant of that zone; take whichever comes first.
-            // Inside the lead card the image and the headline live in separate anchors, so anchor everything to
-            // the zone: the first headline-text is the title and the first dam image is the lead picture.
-            // One selector list, so the first match in document order wins (a "??" between two lookups preferred the
-            // text-only variant wherever it was on the page, e.g. a lower "More top stories" zone).
-            var zone = document.QuerySelector(
-                ".container_lead-plus-headlines, .container_lead-plus-headlines-with-images");
-
-            var headlineElement = zone?.QuerySelector(".container__headline-text");
             var title = headlineElement?.TextContent?.Trim().Trim('.').Trim();
             var url = this.MakeAbsoluteUrl(headlineElement?.Closest("a")?.GetAttribute("href"));
 
-            var imageElement = zone?.QuerySelector("img.image__dam-img");
+            var imageElement = headlineElement?.Closest(".card")?.QuerySelector("img.image__dam-img")
+                               ?? headlineElement?.Closest(".container")?.QuerySelector("img.image__dam-img");
             var imageUrl = this.MakeAbsoluteUrl(imageElement?.GetAttribute("src"));
 
             return new RemoteMainNews(title, url, imageUrl);

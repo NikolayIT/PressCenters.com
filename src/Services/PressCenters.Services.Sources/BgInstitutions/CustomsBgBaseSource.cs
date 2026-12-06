@@ -47,6 +47,14 @@
             return uri.Segments[^2] + uri.Segments[^1];
         }
 
+        // customs.bg's F5 bot protection answers some of the relays (and a direct request) with HTTP 200 and either its
+        // "TSPD" JavaScript challenge or a "Request Rejected" page; such articles were skipped as unparsable, and such a
+        // search answer failed the whole run.
+        internal override bool IsChallengePage(string content) =>
+            content != null
+            && !content.Contains("content-inner-wrapper")
+            && (content.Contains("window[\"bobcmn\"]") || content.Contains("<title>Request Rejected</title>"));
+
         protected override RemoteNews ParseDocument(IDocument document, string url)
         {
             var titleElement = document.QuerySelector(".content-inner-wrapper h2");

@@ -7,5 +7,7 @@
     public class NsiBgPressSource : NsiBgBaseSource
     {
         public override IEnumerable<RemoteNews> GetLatestPublications() => this.GetLatestPublicationsFromXml("bg/pressreleases.xml");
+
+        public override IEnumerable<RemoteNews> GetAllPublications() => this.GetAllPublicationsFromListing("press-release");
     }
 }

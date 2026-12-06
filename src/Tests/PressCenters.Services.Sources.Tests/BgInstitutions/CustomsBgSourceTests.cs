@@ -23,6 +23,17 @@
             }
         }
 
+        [Theory]
+        [InlineData("<html><head><script type=\"text/javascript\">(function(){window[\"bobcmn\"] = \"1011111111101%2f300000006/TSPD/300000008TSPD_101\";})();</script></head><body></body></html>", true)]
+        [InlineData("<html><head><title>Request Rejected</title></head><body>The requested URL was rejected. Please consult with your administrator.</body></html>", true)]
+        [InlineData("<html><head><title>Агенция Митници</title><script src=\"/TSPD/08ccbe98?type=17\"></script></head><body><div class=\"content-inner-wrapper\"><h2>Новина</h2></div></body></html>", false)]
+        [InlineData("[{\"contentUrl\":{\"url\":\"https://customs.bg/wps/portal/agency/media-center/news-details/06-12-2026-kamioni\"}}]", false)]
+        [InlineData("", false)]
+        public void IsChallengePageShouldRecognizeTheF5Pages(string content, bool expected)
+        {
+            Assert.Equal(expected, new CustomsBgNewsSource().IsChallengePage(content));
+        }
+
         [Fact]
         public void ParseRemoteNewsShouldWorkCorrectly()
         {
