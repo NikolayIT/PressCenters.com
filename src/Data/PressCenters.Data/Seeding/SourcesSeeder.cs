@@ -8,6 +8,18 @@
 
     public class SourcesSeeder : ISeeder
     {
+        // Sources whose site section is gone or no longer published to. They stay seeded, so their news keep their
+        // source (soft-deleting the row would leave those news without a source name), but Startup.SeedHangfireJobs
+        // removes their recurring job instead of registering it.
+        public static readonly IReadOnlyList<string> RetiredTypeNames = new[]
+        {
+            // mh.government.bg removed the "Министерски съвет" section in its 2026 redesign (404); last news 2023-06-07.
+            "PressCenters.Services.Sources.Ministries.MhGovernmentBgMinisterskiSuvetSource",
+
+            // me.government.bg still serves "Акценти", but nothing has been added to it since 2024-12-28.
+            "PressCenters.Services.Sources.Ministries.MeGovernmentBgHotNewsSource",
+        };
+
         public void Seed(ApplicationDbContext dbContext, IServiceProvider serviceProvider)
         {
             var sources =

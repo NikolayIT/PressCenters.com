@@ -84,7 +84,7 @@
             Assert.Equal(5, result.Count());
         }
 
-        [Fact(Skip = "mh.government.bg removed the 'ministerski-savet' news section in its 2026 redesign; this seeded sub-source is now obsolete and should be repointed to a current section or removed (a product decision).")]
+        [Fact(Skip = "mh.government.bg removed the 'ministerski-savet' news section in its 2026 redesign; the source is retired (SourcesSeeder.RetiredTypeNames).")]
         public void GetMinisterskiSuvetNewsShouldReturnResults()
         {
             var provider = new MhGovernmentBgMinisterskiSuvetSource();

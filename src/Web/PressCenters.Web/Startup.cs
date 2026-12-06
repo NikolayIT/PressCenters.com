@@ -230,11 +230,21 @@
         {
             recurringJobManager.AddOrUpdate<DbCleanupJob>("DbCleanupJob", x => x.Work(), Cron.Weekly);
             recurringJobManager.AddOrUpdate<MainNewsGetterJob>("MainNewsGetterJob", x => x.Work(null), "*/2 * * * *");
-            var sources = dbContext.Sources.Where(x => !x.IsDeleted).ToList();
+
+            // A recurring job stays in Hangfire's storage after its source is retired or deleted, and keeps running every
+            // 10 minutes, so such a source's job is removed rather than just not registered.
+            var sources = dbContext.Sources.IgnoreQueryFilters().ToList();
             foreach (var source in sources)
             {
+                var jobId = $"GetLatestPublicationsJob_{source.Id}_{source.ShortName}";
+                if (source.IsDeleted || SourcesSeeder.RetiredTypeNames.Contains(source.TypeName))
+                {
+                    recurringJobManager.RemoveIfExists(jobId);
+                    continue;
+                }
+
                 recurringJobManager.AddOrUpdate<GetLatestPublicationsJob>(
-                    $"GetLatestPublicationsJob_{source.Id}_{source.ShortName}",
+                    jobId,
                     x => x.Work(source.TypeName, null),
                     "*/10 * * * *");
             }

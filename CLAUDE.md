@@ -96,6 +96,11 @@ class name). On startup `Startup.Configure` runs `dbContext.Database.Migrate()`,
 - `MainNewsGetterJob` — every 2 minutes.
 - `DbCleanupJob` — weekly.
 
+To stop a source whose site section is gone or abandoned, add its `TypeName` to `SourcesSeeder.RetiredTypeNames`
+(keep its seeder row and class): `SeedHangfireJobs` then removes its job (as it does for a soft-deleted row) while the
+source and its news stay on the site. Do not soft-delete such a source: `News.Source` is an optional navigation under
+the soft-delete query filter, so its news would show without a source.
+
 The Hangfire dashboard is at `/hangfire` (production only, Administrator role required).
 
 ### Images
