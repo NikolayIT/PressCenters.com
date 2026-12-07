@@ -15,6 +15,9 @@
     <title>@(this.ViewData["Title"] ?? GlobalConstants.SystemSlogan) - @GlobalConstants.SystemName</title>
     <meta name="description" content="@(this.ViewData["Description"] ?? "Най-новите прессъобщения и новини от над 40 източника.")">
     <link rel="alternate" type="application/rss+xml" title="Последните новини" href="/Rss/Latest" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" type="image/png" href="/images/logo-192.png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/images/apple-touch-icon.png" />
     @* Lets Google show the news' images large (Discover, Google News). *@
     <meta name="robots" content="max-image-preview:large" />
     @this.RenderSection("Head", false)

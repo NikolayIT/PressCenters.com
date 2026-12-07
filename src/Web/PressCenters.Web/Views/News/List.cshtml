@@ -1,4 +1,5 @@
 ﻿@using PressCenters.Common
+@using PressCenters.Services
 @model PressCenters.Web.ViewModels.News.NewsListViewModel
 @{
     if (this.Model.CurrentPage != 1)
@@ -8,6 +9,13 @@
     else
     {
         this.ViewData["Title"] = $"{GlobalConstants.SystemSlogan} ({this.Model.NewsCount})";
+    }
+}
+
+@section Head {
+    @if (this.Model.CurrentPage == 1 && string.IsNullOrWhiteSpace(this.Model.Search))
+    {
+        @this.Html.Raw("<script type=\"application/ld+json\">" + GoogleNews.BuildOrganizationJson(GlobalConstants.SystemName, GlobalConstants.SystemBaseUrl, GlobalConstants.SystemLogoUrl) + "</script>")
     }
 }
 

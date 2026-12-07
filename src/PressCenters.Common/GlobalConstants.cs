@@ -8,6 +8,8 @@
 
         public const string SystemSlogan = "Новините без редакция";
 
+        public const string SystemLogoUrl = SystemBaseUrl + "/images/logo-512.png";
+
         public const string AdministratorRoleName = "Administrator";
         public const string ProUserRoleName = "ProUser";
 

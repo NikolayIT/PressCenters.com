@@ -19,7 +19,7 @@
     <meta property="og:description" content="@shortContent" />
     <meta property="og:image" content="@imageUrl" />
     <meta property="article:published_time" content="@GoogleNews.ToW3CDateTime(this.Model.CreatedOn)" />
-    @this.Html.Raw("<script type=\"application/ld+json\">" + GoogleNews.BuildNewsArticleJson(url, this.Model.Title, shortContent, imageUrl, this.Model.CreatedOn, this.Model.SourceName, this.Model.SourceUrl, this.Model.OriginalUrl, GlobalConstants.SystemName, GlobalConstants.SystemBaseUrl) + "</script>")
+    @this.Html.Raw("<script type=\"application/ld+json\">" + GoogleNews.BuildNewsArticleJson(url, this.Model.Title, shortContent, imageUrl, this.Model.CreatedOn, this.Model.SourceName, this.Model.SourceUrl, this.Model.OriginalUrl, GlobalConstants.SystemName, GlobalConstants.SystemBaseUrl, GlobalConstants.SystemLogoUrl) + "</script>")
 }
 
 <h3 class="g-mb-15">@this.Model.Title</h3>

@@ -80,6 +80,7 @@
             string originalUrl,
             string publisherName,
             string publisherUrl,
+            string publisherLogoUrl,
             TimeZoneInfo timeZone = null)
         {
             var date = ToW3CDateTime(publishedOn, timeZone);
@@ -111,10 +112,7 @@
             }
 
             article["author"] = new[] { author };
-            article["publisher"] = new Dictionary<string, object>
-            {
-                ["@type"] = "Organization", ["name"] = publisherName, ["url"] = publisherUrl,
-            };
+            article["publisher"] = BuildOrganization(publisherName, publisherUrl, publisherLogoUrl);
 
             if (!string.IsNullOrWhiteSpace(originalUrl))
             {
@@ -124,12 +122,37 @@
             return JsonSerializer.Serialize(article, JsonOptions);
         }
 
+        /// <summary>
+        /// The schema.org Organization of the site, for its home page: Google takes the site's logo from it.
+        /// </summary>
+        public static string BuildOrganizationJson(string name, string url, string logoUrl)
+        {
+            var organization = new Dictionary<string, object> { ["@context"] = "https://schema.org" };
+            foreach (var (key, value) in BuildOrganization(name, url, logoUrl))
+            {
+                organization[key] = value;
+            }
+
+            return JsonSerializer.Serialize(organization, JsonOptions);
+        }
+
         // A post date is the server's local time (as in the RSS feed); Google wants it with its offset.
         public static string ToW3CDateTime(DateTime localTime, TimeZoneInfo timeZone = null)
         {
             var unspecified = DateTime.SpecifyKind(localTime, DateTimeKind.Unspecified);
             var offset = (timeZone ?? TimeZoneInfo.Local).GetUtcOffset(unspecified);
             return new DateTimeOffset(unspecified, offset).ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
+        }
+
+        private static Dictionary<string, object> BuildOrganization(string name, string url, string logoUrl)
+        {
+            var organization = new Dictionary<string, object> { ["@type"] = "Organization", ["name"] = name, ["url"] = url };
+            if (!string.IsNullOrWhiteSpace(logoUrl))
+            {
+                organization["logo"] = new Dictionary<string, object> { ["@type"] = "ImageObject", ["url"] = logoUrl };
+            }
+
+            return organization;
         }
     }
 }

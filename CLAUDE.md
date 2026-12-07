@@ -147,6 +147,8 @@ managed block) points to `/sitemap.xml` (an index of the `/Sitemaps/Sitemap/{n}`
 to `/Sitemaps/News`, the Google News sitemap of the news of the last two days; each news page carries a canonical link,
 Open Graph tags and `NewsArticle` JSON-LD (author = the source, publisher = the site, `isBasedOn` = the original);
 every page allows large image previews. The XML/JSON is built by `PressCenters.Services.GoogleNews` (unit-tested).
+The home page carries the site's `Organization` JSON-LD with its logo (`GlobalConstants.SystemLogoUrl`,
+`wwwroot/images/logo-512.png`; also `logo-192.png`, `apple-touch-icon.png` and `favicon.ico`, made on 2026-12-07).
 
 ### Data access & mapping
 

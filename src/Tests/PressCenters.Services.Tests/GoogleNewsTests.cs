@@ -69,6 +69,7 @@
                 "https://www.mvr.bg/news/1",
                 "PressCenters.com",
                 "https://presscenters.com",
+                "https://presscenters.com/images/logo-512.png",
                 Sofia);
 
             Assert.DoesNotContain("</script>", json);
@@ -83,6 +84,7 @@
             Assert.Equal("Министерство на вътрешните работи", root.GetProperty("author")[0].GetProperty("name").GetString());
             Assert.Equal("https://www.mvr.bg/", root.GetProperty("author")[0].GetProperty("url").GetString());
             Assert.Equal("PressCenters.com", root.GetProperty("publisher").GetProperty("name").GetString());
+            Assert.Equal("https://presscenters.com/images/logo-512.png", root.GetProperty("publisher").GetProperty("logo").GetProperty("url").GetString());
             Assert.Equal("https://www.mvr.bg/news/1", root.GetProperty("isBasedOn").GetString());
         }
 
@@ -90,12 +92,25 @@
         public void BuildNewsArticleJsonShouldLeaveOutWhatIsMissing()
         {
             var json = GoogleNews.BuildNewsArticleJson(
-                "https://presscenters.com/News/6", "Заглавие", null, null, new DateTime(2026, 12, 7), "НСИ", null, null, "PressCenters.com", "https://presscenters.com", Sofia);
+                "https://presscenters.com/News/6", "Заглавие", null, null, new DateTime(2026, 12, 7), "НСИ", null, null, "PressCenters.com", "https://presscenters.com", null, Sofia);
             var root = JsonDocument.Parse(json).RootElement;
             Assert.False(root.TryGetProperty("image", out _));
             Assert.False(root.TryGetProperty("description", out _));
             Assert.False(root.TryGetProperty("isBasedOn", out _));
             Assert.False(root.GetProperty("author")[0].TryGetProperty("url", out _));
+            Assert.False(root.GetProperty("publisher").TryGetProperty("logo", out _));
+        }
+
+        [Fact]
+        public void BuildOrganizationJsonShouldDescribeTheSiteWithItsLogo()
+        {
+            var root = JsonDocument.Parse(GoogleNews.BuildOrganizationJson("PressCenters.com", "https://presscenters.com", "https://presscenters.com/images/logo-512.png")).RootElement;
+            Assert.Equal("https://schema.org", root.GetProperty("@context").GetString());
+            Assert.Equal("Organization", root.GetProperty("@type").GetString());
+            Assert.Equal("PressCenters.com", root.GetProperty("name").GetString());
+            Assert.Equal("https://presscenters.com", root.GetProperty("url").GetString());
+            Assert.Equal("ImageObject", root.GetProperty("logo").GetProperty("@type").GetString());
+            Assert.Equal("https://presscenters.com/images/logo-512.png", root.GetProperty("logo").GetProperty("url").GetString());
         }
     }
 }
