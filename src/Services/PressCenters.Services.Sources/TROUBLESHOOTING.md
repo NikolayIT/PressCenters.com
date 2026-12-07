@@ -171,8 +171,10 @@ unprotected RSS/sitemap feed — see the escape hatch above).
 - **ЦИК**'s releases have no pages: each is shown whole in `/bg/messages?p=N` as `<article id="message-N">` under a
   generic "Съобщение" heading. `ParseMessages` reads them from the list; the title is the release's bold opening
   lines, else its first sentence (also past a short opening line such as "С Ъ О Б Щ Е Н И Е" or "ВАЖНО!", which
-  stays in the text). cik.bg is behind Cloudflare and needs `CheckCertificateRevocation` (the relays
-  get 403 too), so it may fail on the WS2019 server like МОН and БФС.
+  stays in the text). cik.bg is behind Cloudflare and needs `CheckCertificateRevocation`. The WS2019
+  server got 403 on every run directly, so since 2026-12-07 it goes through the relays like МОН and БФС: from a dev box
+  only the Cloudflare worker gets through (HTTP/1.1 + the revocation handshake; also with TLS 1.2 only, so the server's
+  lack of TLS 1.3 alone does not explain its 403s), the Azure relays are always challenged.
 - **БСК** pages its list by posting a form (`page=N`), and a page past the last one shows the last one again, so
   `GetAllPublications` stops when a page brings no new links. It has ~16,600 news back to 2003.
 - **АСП** lists a news' attached documents (`a.page-document`) under its text: they are appended as links (some old

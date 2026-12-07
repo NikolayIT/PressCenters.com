@@ -27,7 +27,11 @@
 
         public override string BaseUrl { get; } = "https://www.cik.bg/";
 
-        // cik.bg is behind Cloudflare, which answers .NET's default TLS handshake (and the relays) with 403.
+        // cik.bg is behind Cloudflare, which answers .NET's default TLS handshake with 403. With the revocation-checking
+        // handshake over HTTP/1.1 a dev box gets through directly and through the Cloudflare relay (the Azure relays are
+        // always challenged), but the WS2019 server is refused directly; the relay is its only chance (as for МОН and БФС).
+        public override bool UseProxy => true;
+
         public override bool CheckCertificateRevocation => true;
 
         // The press releases ("Съобщения") have no pages of their own: each is shown whole in the list, as an
