@@ -178,8 +178,9 @@ unprotected RSS/sitemap feed — see the escape hatch above).
 - **АСП** lists a news' attached documents (`a.page-document`) under its text: they are appended as links (some old
   news are nothing else).
 - **E-mails hidden by Cloudflare** ("[email protected]", `data-cfemail` / `/cdn-cgi/l/email-protection#...`) are decoded
-  for every source in `BaseSource.GetPublication` (ЦИК calls `DecodeCloudflareEmails` itself). Before 2026-12-06 they
-  were stored hidden: ~1,000 older news of МВР, МВнР, БФС, Биволъ, МОН, ИПИ, ВСС, НАП, МФ, НСИ, КЗК and others.
+  for every source in `BaseSource.GetPublication` (ЦИК calls `DecodeCloudflareEmails` itself), as Cloudflare's script
+  does: a hidden address becomes text, a protected `mailto:` link a `mailto:` link again (or a web link, as nra.bg wrote
+  some web addresses as `mailto:` links). The ~970 news stored hidden before were decoded in place on 2026-12-07.
 - **НЗОК** puts a carousel's buttons in the text. **Булгаргаз** heads some releases just "Прессъобщение": the first sentence is the title then.
   **АЕЦ "Козлодуй"** writes its titles in capitals.
 

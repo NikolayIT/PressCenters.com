@@ -132,8 +132,8 @@ namespace PressCenters.Services.Sources
             return publication;
         }
 
-        // Cloudflare's e-mail obfuscation: the bytes of the address, XOR-ed with the first one, in hex.
-        internal static string DecodeCloudflareEmail(string encoded)
+        // Cloudflare's e-mail obfuscation: the UTF-8 bytes of the text, XOR-ed with the first byte, in hex.
+        internal static string DecodeCloudflareText(string encoded)
         {
             if (string.IsNullOrEmpty(encoded) || encoded.Length < 4 || encoded.Length % 2 != 0
                 || !Regex.IsMatch(encoded, "^[0-9a-fA-F]+$"))
@@ -148,8 +148,13 @@ namespace PressCenters.Services.Sources
                 bytes[i] = (byte)(Convert.ToByte(encoded.Substring((i + 1) * 2, 2), 16) ^ key);
             }
 
-            var email = Encoding.UTF8.GetString(bytes);
-            return email.Contains('@') ? email : null;
+            return Encoding.UTF8.GetString(bytes);
+        }
+
+        internal static string DecodeCloudflareEmail(string encoded)
+        {
+            var text = DecodeCloudflareText(encoded);
+            return text?.Contains('@') == true ? text : null;
         }
 
         internal virtual string ExtractIdFromUrl(string url)
@@ -165,39 +170,27 @@ namespace PressCenters.Services.Sources
         internal virtual bool IsChallengePage(string content) => false;
 
         /// <summary>
-        /// Shows the e-mail addresses that Cloudflare hides as "[email protected]" (the site's script decodes them in
-        /// the browser): the address is in the data-cfemail attribute and after the "#" of a /cdn-cgi/l/email-protection
-        /// link. A hidden address becomes its text, and a link to the protection page a mailto: link.
+        /// Shows the e-mail addresses that Cloudflare hides as "[email protected]", as its script does in the browser: an
+        /// element with the address in data-cfemail becomes the address as text, and a mailto: link that Cloudflare turned
+        /// into a /cdn-cgi/l/email-protection#... link (the address after the "#") a mailto: link again.
         /// </summary>
         protected static void DecodeCloudflareEmails(IElement element)
         {
-            foreach (var link in element.QuerySelectorAll("a[href*='/cdn-cgi/l/email-protection']").ToList())
+            foreach (var link in element.QuerySelectorAll("a[href*='/cdn-cgi/l/email-protection#']").ToList())
             {
+                // Some sites wrote web addresses as mailto: links (mailto:https://portal.nra.bg/...): those link to the page.
                 var href = link.GetAttribute("href");
-                var hash = href.IndexOf('#');
-                var email = (hash >= 0 ? DecodeCloudflareEmail(href.Substring(hash + 1)) : null)
-                            ?? DecodeCloudflareEmail((link.QuerySelector("[data-cfemail]") ?? link).GetAttribute("data-cfemail"));
-                if (email != null)
+                var target = DecodeCloudflareText(href.Substring(href.IndexOf('#') + 1));
+                if (!string.IsNullOrWhiteSpace(target))
                 {
-                    link.SetAttribute("href", $"mailto:{email}");
+                    link.SetAttribute("href", Regex.IsMatch(target, "^https?://", RegexOptions.IgnoreCase) ? target : $"mailto:{target}");
                 }
             }
 
             foreach (var hidden in element.QuerySelectorAll("[data-cfemail]").ToList())
             {
                 var email = DecodeCloudflareEmail(hidden.GetAttribute("data-cfemail"));
-                if (email == null)
-                {
-                    continue;
-                }
-
-                if (hidden.LocalName == "a")
-                {
-                    hidden.RemoveAttribute("data-cfemail");
-                    hidden.RemoveAttribute("class");
-                    hidden.TextContent = email;
-                }
-                else
+                if (email != null)
                 {
                     hidden.Replace(hidden.Owner.CreateTextNode(email));
                 }

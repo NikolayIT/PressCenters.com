@@ -25,14 +25,25 @@
         [Fact]
         public void GetPublicationShouldShowTheEmailsCloudflareHides()
         {
-            // The two forms Cloudflare uses: a link around a hidden address, and a hidden address as a link of its own.
+            // The two forms Cloudflare uses: a mailto: link (around a hidden address), and an address in the text, hidden as a
+            // link of its own to the protection page, which its script turns back into text.
             var source = new FakeSource(
                 @"<div class=""content""><p>Пишете на <a href=""/cdn-cgi/l/email-protection#aac9c3c1eac9c3c184c8cd""><span class=""__cf_email__"" data-cfemail=""07646e6c47646e6c296560"">[email&#160;protected]</span></a>.</p>"
                 + @"<p>Или на <a href=""/cdn-cgi/l/email-protection"" class=""__cf_email__"" data-cfemail=""07646e6c47646e6c296560"">[email&#160;protected]</a> днес.</p></div>");
             var news = source.GetPublication("https://example.com/news/1");
             Assert.Equal(
-                @"<p>Пишете на <a href=""mailto:cik@cik.bg"">cik@cik.bg</a>.</p><p>Или на <a href=""mailto:cik@cik.bg"">cik@cik.bg</a> днес.</p>",
+                @"<p>Пишете на <a href=""mailto:cik@cik.bg"">cik@cik.bg</a>.</p><p>Или на cik@cik.bg днес.</p>",
                 news.Content);
+        }
+
+        [Fact]
+        public void GetPublicationShouldLinkAWebAddressWrittenAsAMailtoLinkToThePage()
+        {
+            // nra.bg: <a href="mailto:https://portal.nra.bg/details/dec7">, hidden by Cloudflare like an e-mail.
+            var source = new FakeSource(
+                @"<div class=""content""><p>Подава се <a href=""/cdn-cgi/l/email-protection#335b47474340091c1c435c4147525f1d5d41521d51541c575647525a5f401c57565004"">електронно</a>.</p></div>");
+            var news = source.GetPublication("https://example.com/news/3");
+            Assert.Equal(@"<p>Подава се <a href=""https://portal.nra.bg/details/dec7"">електронно</a>.</p>", news.Content);
         }
 
         [Fact]
