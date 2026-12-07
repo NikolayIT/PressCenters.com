@@ -139,6 +139,15 @@ repo is public, so never put them in `appsettings.json` or in code. The Sandbox 
 Sandbox with `R2:UploadRoot` set (to `<wwwroot>\images\news`) runs `UploadImagesToR2Sandbox` (resumable,
 skips keys already in the bucket, never touches the database).
 
+### Google News and search engines
+
+Google News takes no feeds or applications any more (since 2025 it finds publications by itself; Publisher Center
+feeds are ignored), so the site gives it what it reads: `robots.txt` (`HomeController`; Cloudflare prepends its own
+managed block) points to `/sitemap.xml` (an index of the `/Sitemaps/Sitemap/{n}` files of all news, 50,000 each) and
+to `/Sitemaps/News`, the Google News sitemap of the news of the last two days; each news page carries a canonical link,
+Open Graph tags and `NewsArticle` JSON-LD (author = the source, publisher = the site, `isBasedOn` = the original);
+every page allows large image previews. The XML/JSON is built by `PressCenters.Services.GoogleNews` (unit-tested).
+
 ### Data access & mapping
 
 - Repository pattern: `IRepository<T>` and `IDeletableEntityRepository<T>` (soft-delete via

@@ -1,8 +1,25 @@
 ﻿@using PressCenters.Common
+@using PressCenters.Services
 @model PressCenters.Web.ViewModels.News.NewsViewModel
 @{
+    var shortContent = this.Model.ShortContent;
+    var url = GlobalConstants.SystemBaseUrl + this.Model.Url;
+    var imageUrl = this.Model.BigImageUrl?.StartsWith("/") == true ? GlobalConstants.SystemBaseUrl + this.Model.BigImageUrl : this.Model.BigImageUrl;
     this.ViewData["Title"] = this.Model.Title;
-    this.ViewData["Description"] = this.Model.ShortContent;
+    this.ViewData["Description"] = shortContent;
+}
+
+@section Head {
+    <link rel="canonical" href="@url" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="@GlobalConstants.SystemName" />
+    <meta property="og:locale" content="bg_BG" />
+    <meta property="og:url" content="@url" />
+    <meta property="og:title" content="@this.Model.Title" />
+    <meta property="og:description" content="@shortContent" />
+    <meta property="og:image" content="@imageUrl" />
+    <meta property="article:published_time" content="@GoogleNews.ToW3CDateTime(this.Model.CreatedOn)" />
+    @this.Html.Raw("<script type=\"application/ld+json\">" + GoogleNews.BuildNewsArticleJson(url, this.Model.Title, shortContent, imageUrl, this.Model.CreatedOn, this.Model.SourceName, this.Model.SourceUrl, this.Model.OriginalUrl, GlobalConstants.SystemName, GlobalConstants.SystemBaseUrl) + "</script>")
 }
 
 <h3 class="g-mb-15">@this.Model.Title</h3>

@@ -50,5 +50,41 @@
             sb.AppendLine("</urlset>");
             return this.Content(sb.ToString(), "application/xml");
         }
+
+        // The Google News sitemap: the news of the last two days.
+        [ResponseCache(Duration = 300, Location = ResponseCacheLocation.Any)]
+        public async Task<IActionResult> News()
+        {
+            var since = DateTime.Now - GoogleNews.SitemapMaxAge;
+            var news = await this.newsRepository.AllAsNoTracking().Where(x => x.CreatedOn >= since)
+                .OrderByDescending(x => x.CreatedOn).Take(GoogleNews.SitemapMaxNews)
+                .Select(x => new { x.Id, x.Title, x.CreatedOn, }).ToListAsync();
+
+            var xml = GoogleNews.BuildSitemap(
+                news.Select(x => ($"{GlobalConstants.SystemBaseUrl}/News/{x.Id}/{this.slugGenerator.GenerateSlug(x.Title)}", x.Title, x.CreatedOn)),
+                GlobalConstants.SystemName,
+                "bg");
+            return this.Content(xml, "application/xml");
+        }
+
+        // The sitemap index that robots.txt points to: the sitemaps of all news (UrlsPerFile in each) and the news sitemap.
+        [HttpGet("sitemap.xml")]
+        [ResponseCache(Duration = 3600, Location = ResponseCacheLocation.Any)]
+        public async Task<IActionResult> Index()
+        {
+            var count = await this.newsRepository.AllAsNoTracking().CountAsync();
+            var files = Math.Max(1, (count + UrlsPerFile - 1) / UrlsPerFile);
+            var sb = new StringBuilder();
+            sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+            sb.AppendLine("<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">");
+            for (var i = 1; i <= files; i++)
+            {
+                sb.AppendLine($"<sitemap><loc>{GlobalConstants.SystemBaseUrl}/Sitemaps/Sitemap/{i}</loc></sitemap>");
+            }
+
+            sb.AppendLine($"<sitemap><loc>{GlobalConstants.SystemBaseUrl}/Sitemaps/News</loc></sitemap>");
+            sb.AppendLine("</sitemapindex>");
+            return this.Content(sb.ToString(), "application/xml");
+        }
     }
 }

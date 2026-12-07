@@ -92,6 +92,10 @@
     </main>
 </div>
 
+@section Head {
+    @this.RenderSection("Head", required: false)
+}
+
 @section Scripts {
     @this.RenderSection("Scripts", required: false)
 }

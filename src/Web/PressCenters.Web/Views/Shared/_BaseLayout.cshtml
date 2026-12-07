@@ -15,6 +15,9 @@
     <title>@(this.ViewData["Title"] ?? GlobalConstants.SystemSlogan) - @GlobalConstants.SystemName</title>
     <meta name="description" content="@(this.ViewData["Description"] ?? "Най-новите прессъобщения и новини от над 40 източника.")">
     <link rel="alternate" type="application/rss+xml" title="Последните новини" href="/Rss/Latest" />
+    @* Lets Google show the news' images large (Discover, Google News). *@
+    <meta name="robots" content="max-image-preview:large" />
+    @this.RenderSection("Head", false)
 
     <environment names="Development">
         <link href="~/lib/bootstrap/dist/css/bootstrap.css" rel="stylesheet" asp-append-version="true" />

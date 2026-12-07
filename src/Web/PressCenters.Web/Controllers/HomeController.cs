@@ -5,6 +5,7 @@
 
     using Microsoft.AspNetCore.Mvc;
 
+    using PressCenters.Common;
     using PressCenters.Services.Data;
     using PressCenters.Web.ViewModels.Home;
 
@@ -53,7 +54,10 @@
         [HttpGet("robots.txt")]
         [ResponseCache(Duration = 86400, Location = ResponseCacheLocation.Any)]
         public IActionResult RobotsTxt() =>
-            this.Content("User-agent: *" + Environment.NewLine + "Disallow:");
+            this.Content(
+                "User-agent: *" + Environment.NewLine + "Disallow:" + Environment.NewLine + Environment.NewLine
+                + $"Sitemap: {GlobalConstants.SystemBaseUrl}/sitemap.xml" + Environment.NewLine
+                + $"Sitemap: {GlobalConstants.SystemBaseUrl}/Sitemaps/News");
 
         [HttpGet("ads.txt")]
         [ResponseCache(Duration = 86400, Location = ResponseCacheLocation.Any)]
