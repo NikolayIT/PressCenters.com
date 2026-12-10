@@ -414,6 +414,8 @@ namespace PressCenters.Data.Migrations
 
                     b.HasIndex("ModifiedOn");
 
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("ModifiedOn"), new[] { "IsDeleted" });
+
                     b.HasIndex("SourceId");
 
                     b.HasIndex("IsDeleted", "CreatedOn", "Id")

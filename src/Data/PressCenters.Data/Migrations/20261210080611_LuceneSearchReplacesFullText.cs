@@ -8,7 +8,7 @@ namespace PressCenters.Data.Migrations
     /// The search moved from SQL Server full-text search (FREETEXT over News.SearchText, the distinct words of the news
     /// kept in an extra column, and the NewsCatalog full-text catalog) to a Lucene.NET index outside the database
     /// (PressCenters.Services.Data.Search). Drops both, about 1.15 GB in production, and adds the ModifiedOn index the
-    /// Lucene index syncs by.
+    /// Lucene index syncs and reconciles by.
     /// </summary>
     public partial class LuceneSearchReplacesFullText : Migration
     {
@@ -35,7 +35,8 @@ namespace PressCenters.Data.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_News_ModifiedOn",
                 table: "News",
-                column: "ModifiedOn");
+                column: "ModifiedOn")
+                .Annotation("SqlServer:Include", new[] { "IsDeleted" });
         }
 
         /// <inheritdoc />

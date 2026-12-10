@@ -2,11 +2,15 @@
 {
     using System.Threading.Tasks;
 
+    using Hangfire;
+
     using PressCenters.Data.Common;
     using PressCenters.Data.Models;
 
     public class DbCleanupJob
     {
+        public const string RecurringJobId = "DbCleanupJob";
+
         private readonly IDbQueryRunner queryRunner;
 
         public DbCleanupJob(IDbQueryRunner queryRunner)
@@ -14,6 +18,9 @@
             this.queryRunner = queryRunner;
         }
 
+        // No retries: each would rebuild PK_News and PK_MainNews again on the shared server. A failure shows on the
+        // administration dashboard, and the job runs again the next week.
+        [AutomaticRetry(Attempts = 0)]
         public async Task Work()
         {
             await this.queryRunner.RunQueryAsync(

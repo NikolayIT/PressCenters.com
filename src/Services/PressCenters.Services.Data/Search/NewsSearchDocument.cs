@@ -13,8 +13,8 @@
     using LuceneDocument = Lucene.Net.Documents.Document;
 
     /// <summary>
-    /// The Lucene document of a news: its id (stored; the key of updates and deletes), the sort values and the analyzed
-    /// title and text. No text is stored: the results are read from the database by id.
+    /// The Lucene document of a news: its id (stored; the key of updates and deletes), the sort values, its ModifiedOn
+    /// and the analyzed title and text. No text is stored: the results are read from the database by id.
     /// </summary>
     public static class NewsSearchDocument
     {
@@ -23,6 +23,11 @@
         public const string SortIdField = "sort_id";
 
         public const string CreatedOnField = "created_on";
+
+        /// <summary>
+        /// News.ModifiedOn (ticks, 0 for none), which the hourly reconcile compares with the database.
+        /// </summary>
+        public const string ModifiedOnField = "modified_on";
 
         public const string TitleField = "title";
 
@@ -36,6 +41,7 @@
                 new StringField(IdField, news.Id.ToString(CultureInfo.InvariantCulture), Field.Store.YES),
                 new NumericDocValuesField(SortIdField, news.Id),
                 new NumericDocValuesField(CreatedOnField, news.CreatedOn.Ticks),
+                new NumericDocValuesField(ModifiedOnField, news.ModifiedOn?.Ticks ?? 0),
                 new TextField(TitleField, news.Title ?? string.Empty, Field.Store.NO),
                 new TextField(ContentField, GetText(news.Content), Field.Store.NO),
             };

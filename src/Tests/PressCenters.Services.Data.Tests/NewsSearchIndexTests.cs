@@ -48,6 +48,28 @@
             Assert.Empty(result.Ids);
         }
 
+        [Fact]
+        public void AFolderThatCannotBeCreatedShouldLeaveTheSearchUnavailableNotThrow()
+        {
+            // A file where the folder should be: CreateDirectory fails as it does without the right to write there.
+            System.IO.Directory.CreateDirectory(this.indexPath);
+            var file = Path.Combine(this.indexPath, "file");
+            File.WriteAllText(file, string.Empty);
+            this.AddNews("Министър", "<p>Текст</p>", new DateTime(2026, 1, 1));
+
+            var index = new NewsSearchIndex(
+                new NewsSearchOptions { IndexPath = Path.Combine(file, "lucene") },
+                NullLogger<NewsSearchIndex>.Instance);
+            this.indexes.Add(index);
+
+            Assert.False(index.Search("министър", 0, 10).IsAvailable);
+            Assert.Null(index.Contains(1));
+            Assert.ThrowsAny<IOException>(() => index.Sync(this.newsRepository));
+            var status = index.GetStatus();
+            Assert.Null(status.DocumentsCount);
+            Assert.NotNull(status.LastError);
+        }
+
         [Theory]
         [InlineData(null)]
         [InlineData("")]
@@ -185,6 +207,57 @@
             Assert.Empty(index.Search("изтрита", 0, 10).Ids);
             Assert.Equal(new[] { 500 }, index.Search("петстотин", 0, 10).Ids);
             Assert.Equal(4, index.GetStatus().DocumentsCount);
+        }
+
+        [Fact]
+        public void AModifiedOnFromAClockAheadShouldNotHideTheNextChanges()
+        {
+            var news = this.AddNews("Стара версия", "<p>Текст</p>", new DateTime(2026, 1, 1));
+            var index = this.CreateSyncedIndex();
+
+            // A Sandbox run on a machine whose clock is 10 minutes ahead (no CreatedOn: the DbContext keeps ModifiedOn).
+            this.dbContext.News.Add(new News { Id = 1000, Title = "От бързащ часовник", ModifiedOn = DateTime.UtcNow.AddMinutes(10) });
+            this.dbContext.SaveChanges();
+            index.Sync(this.newsRepository);
+            Assert.True(index.GetStatus().LastModifiedOn <= DateTime.UtcNow);
+
+            this.dbContext.News.Find(news).Title = "Нова версия";
+            this.dbContext.SaveChanges();
+            index.Sync(this.newsRepository);
+
+            Assert.Equal(new[] { news }, index.Search("нова версия", 0, 10).Ids);
+            Assert.Equal(new[] { 1000 }, index.Search("бързащ часовник", 0, 10).Ids);
+        }
+
+        [Fact]
+        public void ReconcileShouldReindexANewsWhoseChangeTheSyncMissed()
+        {
+            // Changed an hour ago (no CreatedOn: the DbContext keeps ModifiedOn), before the regular sync's overlap; another
+            // news makes the newest ModifiedOn taken recent.
+            var news = this.dbContext.News.Add(new News { Title = "Истинско заглавие", ModifiedOn = DateTime.UtcNow.AddHours(-1) }).Entity;
+            this.dbContext.SaveChanges();
+            this.AddNews("Друга новина", "<p>Текст</p>", new DateTime(2026, 1, 2));
+            this.CreateSyncedIndex().Dispose();
+
+            // The index has an outdated version of the news (as if a change had been missed), with the same sync state.
+            using (var directory = FSDirectory.Open(new DirectoryInfo(this.indexPath), new NativeFSLockFactory()))
+            using (var writer = new IndexWriter(directory, new IndexWriterConfig(NewsSearchAnalyzer.Version, new NewsSearchAnalyzer())))
+            {
+                var commitData = new Dictionary<string, string>(writer.CommitData);
+                var outdated = NewsSearchDocument.Create(
+                    new NewsSearchItem { Id = news.Id, Title = "Остаряло заглавие", CreatedOn = news.CreatedOn, ModifiedOn = new DateTime(2020, 1, 1) });
+                writer.UpdateDocument(NewsSearchDocument.IdTerm(news.Id), outdated);
+                writer.SetCommitData(commitData);
+                writer.Commit();
+            }
+
+            var index = this.CreateIndex(new NewsSearchOptions { ReconcileInterval = TimeSpan.Zero });
+            Assert.Equal(new[] { news.Id }, index.Search("остаряло", 0, 10).Ids);
+            index.Sync(this.newsRepository);
+
+            Assert.Empty(index.Search("остаряло", 0, 10).Ids);
+            Assert.Equal(new[] { news.Id }, index.Search("истинско заглавие", 0, 10).Ids);
+            Assert.Null(index.GetStatus().LastRebuildUtc);
         }
 
         [Fact]

@@ -27,9 +27,11 @@
                 .IsDescending(false, true, true);
 
             // The search index takes the news added, changed or deleted since its previous sync (every minute) by ModifiedOn,
-            // which the DbContext also sets when a scraped news is inserted (it comes with its own CreatedOn).
+            // which the DbContext also sets when a scraped news is inserted (it comes with its own CreatedOn). Its hourly
+            // reconcile reads (Id, ModifiedOn) of all the news that are not deleted: IsDeleted makes the index cover that.
             modelBuilder.Entity<News>()
-                .HasIndex(x => x.ModifiedOn);
+                .HasIndex(x => x.ModifiedOn)
+                .IncludeProperties(x => x.IsDeleted);
 
             // The latest main news of each source is a TOP(1) per source. With IsDeleted in the key it is a single
             // covering seek, not a backward scan past the other sources' rows (far back for a source that stopped

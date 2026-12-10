@@ -173,8 +173,10 @@ catalog, both dropped by the `LuceneSearchReplacesFullText` migration).
   app) builds it when it is missing or of another `SchemaVersion` (bump it when the analyzer or fields change; ~5 min
   in production, searches show "индексът се изгражда" meanwhile), then every minute takes the news with a newer `Id` or
   `ModifiedOn` (the DbContext sets `ModifiedOn` on insert too, as scraped news come with their `CreatedOn`; this also
-  catches the Sandbox's writes to the production DB) and hourly compares the ids with the database. The sync state is in
-  the index's commit data. A writer is opened per sync, so an overlapping IIS worker process just skips a sync while
+  catches the Sandbox's writes to the production DB; the newest `ModifiedOn` taken never goes past the clock, as a
+  writer whose clock runs ahead would hide the next changes) and hourly compares the ids and `ModifiedOn` of every news
+  with the database (`IX_News_ModifiedOn` includes `IsDeleted` for it), which repairs whatever the sync missed. The sync
+  state is in the index's commit data. A writer is opened per sync, so an overlapping IIS worker process just skips a sync while
   the other holds `write.lock`; an interrupted rebuild is rolled back (`IndexWriter.Dispose` would commit it).
 - `/Administration/Dashboard` shows the index status and requests a full rebuild. The index can be deleted at any time.
 - `/News/List` without a search reads the page's ids from `IX_News_IsDeleted_CreatedOn_Id` first, then those rows:

@@ -5,6 +5,8 @@
     using System.IO;
     using System.Linq;
 
+    using Hangfire.States;
+
     using Microsoft.AspNetCore.Hosting;
     using Microsoft.AspNetCore.Mvc;
     using Microsoft.Extensions.Hosting;
@@ -12,6 +14,7 @@
     using PressCenters.Data;
     using PressCenters.Data.Common.Repositories;
     using PressCenters.Data.Models;
+    using PressCenters.Services.CronJobs;
     using PressCenters.Services.Data.Search;
     using PressCenters.Web.Areas.Administration.Services;
     using PressCenters.Web.Areas.Administration.ViewModels.Dashboard;
@@ -135,6 +138,17 @@
             if (this.environment.IsProduction() && model.Hangfire.Servers == 0)
             {
                 alerts.Add(new AdminAlert("danger", "No Hangfire server is running: no news are fetched.", "Dashboard"));
+            }
+
+            // The jobs that are not a source's: a failed weekly cleanup is not retried (DbCleanupJob).
+            var jobs = this.hangfire.GetRecurringJobs();
+            foreach (var jobId in new[] { DbCleanupJob.RecurringJobId, MainNewsGetterJob.RecurringJobId })
+            {
+                if (jobs.TryGetValue(jobId, out var job) && job.LastJobState == FailedState.StateName)
+                {
+                    var error = this.hangfire.GetFailureMessage(job.LastJobId);
+                    alerts.Add(new AdminAlert("danger", $"The last run of {jobId} failed: {error}", "Dashboard"));
+                }
             }
 
             var failing = sources.Where(x => x.Status == SourceStatus.Failing).ToList();

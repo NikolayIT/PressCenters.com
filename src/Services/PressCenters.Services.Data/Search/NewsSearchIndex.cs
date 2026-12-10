@@ -31,7 +31,7 @@
     public sealed class NewsSearchIndex : INewsSearchIndex, IDisposable
     {
         // Bump when the analyzer or the fields change: an index made by another version is built again.
-        internal const string SchemaVersion = "1";
+        internal const string SchemaVersion = "2";
 
         private const string VersionKey = "version";
 
@@ -56,8 +56,6 @@
 
         private readonly string indexPath;
 
-        private readonly FSDirectory directory;
-
         private readonly NewsSearchAnalyzer analyzer = new NewsSearchAnalyzer();
 
         private readonly object syncLock = new object();
@@ -65,6 +63,9 @@
         private readonly object searcherLock = new object();
 
         private readonly SemaphoreSlim syncRequested = new SemaphoreSlim(0, 1);
+
+        // Null while the folder cannot be created or opened (see OpenDirectory).
+        private volatile FSDirectory directory;
 
         private SearcherManager searcherManager;
 
@@ -89,8 +90,7 @@
             this.options = options ?? throw new ArgumentNullException(nameof(options));
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
             this.indexPath = options.GetFullIndexPath();
-            System.IO.Directory.CreateDirectory(this.indexPath);
-            this.directory = FSDirectory.Open(new DirectoryInfo(this.indexPath), new NativeFSLockFactory());
+            this.OpenDirectory();
         }
 
         public NewsSearchResult Search(string search, int skip, int take)
@@ -182,9 +182,9 @@
             {
                 status.SizeInBytes = new DirectoryInfo(this.indexPath).EnumerateFiles().Sum(x => x.Length);
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // A file was deleted (merged away) while the sizes were read.
+                // A file was deleted (merged away) while the sizes were read, or the folder cannot be read.
             }
 
             return status;
@@ -238,7 +238,7 @@
                 }
 
                 this.analyzer.Dispose();
-                this.directory.Dispose();
+                this.directory?.Dispose();
                 this.syncRequested.Dispose();
             }
         }
@@ -278,14 +278,16 @@
             }
         }
 
-        private static HashSet<int> ReadIds(DirectoryReader reader)
+        // The ModifiedOn ticks of each news in the index, by id.
+        private static Dictionary<int, long> ReadModifiedOn(DirectoryReader reader)
         {
-            var ids = new HashSet<int>(reader.NumDocs);
+            var news = new Dictionary<int, long>(reader.NumDocs);
             foreach (var leaf in reader.Leaves)
             {
                 var segment = leaf.AtomicReader;
-                var values = segment.GetNumericDocValues(NewsSearchDocument.SortIdField);
-                if (values == null)
+                var ids = segment.GetNumericDocValues(NewsSearchDocument.SortIdField);
+                var modifiedOn = segment.GetNumericDocValues(NewsSearchDocument.ModifiedOnField);
+                if (ids == null || modifiedOn == null)
                 {
                     continue;
                 }
@@ -295,13 +297,18 @@
                 {
                     if (liveDocs == null || liveDocs.Get(doc))
                     {
-                        ids.Add((int)values.Get(doc));
+                        news[(int)ids.Get(doc)] = modifiedOn.Get(doc);
                     }
                 }
             }
 
-            return ids;
+            return news;
         }
+
+        // Never later than this process's clock: a ModifiedOn from a writer whose clock runs ahead (a Sandbox run on
+        // another machine) would otherwise make the next syncs skip the changes saved meanwhile.
+        private static DateTime? NotInTheFuture(DateTime? modifiedOn) =>
+            modifiedOn > DateTime.UtcNow ? DateTime.UtcNow : modifiedOn;
 
         private NewsSearchResult SearchNewestFirst(Query query, int skip, int take)
         {
@@ -339,6 +346,11 @@
 
         private void SyncIndex(IDeletableEntityRepository<News> newsRepository, CancellationToken cancellationToken)
         {
+            if (!this.OpenDirectory())
+            {
+                throw new IOException($"The news search index folder {this.indexPath} cannot be created or opened.");
+            }
+
             var rebuild = this.rebuildRequested;
             IndexWriter writer;
             try
@@ -386,7 +398,7 @@
                     if (this.lastReconcileUtc == null
                         || DateTime.UtcNow - this.lastReconcileUtc >= this.options.ReconcileInterval)
                     {
-                        changed |= this.Reconcile(writer, newsRepository, state.LastId, cancellationToken);
+                        changed |= this.Reconcile(writer, newsRepository, state, cancellationToken);
                         this.lastReconcileUtc = DateTime.UtcNow;
                     }
                 }
@@ -432,7 +444,7 @@
             var stopwatch = Stopwatch.StartNew();
 
             // Read first: what is saved while the index is built has a later ModifiedOn and is taken by the next sync.
-            var lastModifiedOn = newsRepository.AllAsNoTrackingWithDeleted().Max(x => x.ModifiedOn);
+            var lastModifiedOn = NotInTheFuture(newsRepository.AllAsNoTrackingWithDeleted().Max(x => x.ModifiedOn));
             var total = newsRepository.AllAsNoTracking().Count();
             Volatile.Write(ref this.rebuildTotal, total);
             Volatile.Write(ref this.rebuildProcessed, 0);
@@ -518,7 +530,7 @@
 
                 Apply(writer, batch);
                 lastId = batch[^1].Id;
-                var newest = batch.Max(x => x.ModifiedOn);
+                var newest = NotInTheFuture(batch.Max(x => x.ModifiedOn));
                 if (state.LastModifiedOn == null || newest > state.LastModifiedOn)
                 {
                     state.LastModifiedOn = newest;
@@ -530,43 +542,60 @@
             return changed;
         }
 
-        // Compares the ids in the index with the database: finds a news the sync could not see (hard-deleted, or inserted
-        // or deleted with plain SQL, or inserted with a lower id after a higher one was taken). Returns whether anything changed.
+        // Compares the ids and the ModifiedOn of the news in the index with the database: finds what the sync could not see
+        // (a news hard-deleted, inserted or changed with plain SQL, inserted with a lower id after a higher one was taken,
+        // or changed with a ModifiedOn older than the newest one taken). Returns whether anything changed.
         private bool Reconcile(
             IndexWriter writer,
             IDeletableEntityRepository<News> newsRepository,
-            int lastId,
+            IndexState state,
             CancellationToken cancellationToken)
         {
-            var databaseIds = newsRepository.AllAsNoTracking().Select(x => x.Id).ToHashSet();
-            HashSet<int> indexIds;
+            // A scan of IX_News_ModifiedOn, which includes IsDeleted.
+            var database = newsRepository.AllAsNoTracking().Select(x => new { x.Id, x.ModifiedOn }).ToList();
+            Dictionary<int, long> index;
             using (var reader = DirectoryReader.Open(writer, true))
             {
-                indexIds = ReadIds(reader);
+                index = ReadModifiedOn(reader);
             }
 
-            var extra = indexIds.Where(x => !databaseIds.Contains(x)).ToList();
+            var databaseIds = database.Select(x => x.Id).ToHashSet();
+            var extra = index.Keys.Where(x => !databaseIds.Contains(x)).ToList();
             foreach (var id in extra)
             {
                 writer.DeleteDocuments(NewsSearchDocument.IdTerm(id));
             }
 
             // A news saved after the sync above read the database is taken by the next one.
-            var missing = databaseIds.Where(x => x <= lastId && !indexIds.Contains(x)).OrderBy(x => x).ToList();
-            foreach (var ids in missing.Chunk(BatchSize))
+            var missing = new List<int>();
+            var outdated = new List<int>();
+            foreach (var news in database.Where(x => x.Id <= state.LastId && !(x.ModifiedOn > state.LastModifiedOn)))
+            {
+                if (!index.TryGetValue(news.Id, out var modifiedOn))
+                {
+                    missing.Add(news.Id);
+                }
+                else if (modifiedOn != (news.ModifiedOn?.Ticks ?? 0))
+                {
+                    outdated.Add(news.Id);
+                }
+            }
+
+            foreach (var ids in missing.Concat(outdated).Order().Chunk(BatchSize))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 Apply(writer, Load(newsRepository.AllAsNoTrackingWithDeleted().Where(x => ids.Contains(x.Id))));
             }
 
-            if (extra.Count == 0 && missing.Count == 0)
+            if (extra.Count == 0 && missing.Count == 0 && outdated.Count == 0)
             {
                 return false;
             }
 
             this.logger.LogWarning(
-                "The news search index missed {Missing} news and had {Extra} that are no longer in the database.",
+                "The news search index missed {Missing} news, had {Outdated} outdated and {Extra} that are no longer in the database.",
                 missing.Count,
+                outdated.Count,
                 extra.Count);
             return true;
         }
@@ -587,10 +616,34 @@
             }
         }
 
+        // Opens the folder of the index if it is not open yet. A failure (e.g. the application pool's identity may not
+        // write to App_Data) must not break the pages that take this index: the search is unavailable, the error shows in
+        // the administration, and every sync tries again. Returns whether the folder is open.
+        private bool OpenDirectory()
+        {
+            if (this.directory != null)
+            {
+                return true;
+            }
+
+            try
+            {
+                System.IO.Directory.CreateDirectory(this.indexPath);
+                this.directory = FSDirectory.Open(new DirectoryInfo(this.indexPath), new NativeFSLockFactory());
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                this.logger.LogError(ex, "The news search index folder {Path} cannot be created or opened.", this.indexPath);
+                this.syncInfo = this.syncInfo with { LastError = $"{DateTime.UtcNow:u}: {ex.Message}" };
+                return false;
+            }
+        }
+
         private SearcherManager GetSearcherManager()
         {
             var manager = Volatile.Read(ref this.searcherManager);
-            if (manager != null)
+            if (manager != null || this.directory == null)
             {
                 return manager;
             }

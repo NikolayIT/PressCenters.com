@@ -248,7 +248,7 @@
             JobStorage jobStorage,
             ApplicationDbContext dbContext)
         {
-            recurringJobManager.AddOrUpdate<DbCleanupJob>("DbCleanupJob", x => x.Work(), Cron.Weekly);
+            recurringJobManager.AddOrUpdate<DbCleanupJob>(DbCleanupJob.RecurringJobId, x => x.Work(), Cron.Weekly);
             recurringJobManager.AddOrUpdate<MainNewsGetterJob>(MainNewsGetterJob.RecurringJobId, x => x.Work(null), "*/2 * * * *");
 
             var jobIds = new HashSet<string>();
