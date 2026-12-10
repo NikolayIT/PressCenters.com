@@ -36,6 +36,21 @@ BEGIN
     WHERE [StateName] = N'Failed' AND [CreatedAt] < DATEADD(DAY, -7, GETUTCDATE());
     SET @r = @@ROWCOUNT;
 END");
+
+            // Hangfire.Console keeps a "console:refs:<console id>" hash (its Value is the job id) for the console of each
+            // job. It expires with its job, but a Failed job never expires, and the Failed jobs deleted above leave their
+            // refs behind for good: 5.08 million of them (0.86 GB) had piled up by December 2026. Delete those whose job
+            // is gone.
+            await this.queryRunner.RunQueryAsync(
+                @"SET NOCOUNT ON;
+DECLARE @r INT = 1;
+WHILE @r > 0
+BEGIN
+    DELETE TOP (5000) h FROM [HangFire].[Hash] h
+    WHERE h.[Key] LIKE N'console:refs:%' AND h.[ExpireAt] IS NULL
+        AND NOT EXISTS (SELECT 1 FROM [HangFire].[Job] j WHERE j.[Id] = TRY_CAST(h.[Value] AS BIGINT));
+    SET @r = @@ROWCOUNT;
+END");
         }
     }
 }
