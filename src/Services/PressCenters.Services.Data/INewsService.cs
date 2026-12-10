@@ -12,8 +12,6 @@
 
         int Count();
 
-        string GetSearchText(News news);
-
         /// <summary>
         /// Downloads the article image, generates the big and small thumbnails and stores them in the
         /// configured <see cref="Images.IImageStorage"/> under <see cref="Images.NewsImagePaths"/> keys.

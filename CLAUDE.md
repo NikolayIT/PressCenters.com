@@ -150,6 +150,29 @@ every page allows large image previews. The XML/JSON is built by `PressCenters.S
 The home page carries the site's `Organization` JSON-LD with its logo (`GlobalConstants.SystemLogoUrl`,
 `wwwroot/images/logo-512.png`; also `logo-192.png`, `apple-touch-icon.png` and `favicon.ico`, made on 2026-12-07).
 
+### Search (Lucene.NET)
+
+The news search (`/News/List?search=...`, open to everyone since December 2026) runs on a Lucene.NET 4.8 index of the
+title and text of each news (`Services/PressCenters.Services.Data/Search/`), as in the dela.bg and DurjavenVestnik
+projects. It replaced SQL Server full-text search (`FREETEXT` over a `News.SearchText` column and the `NewsCatalog`
+catalog, both dropped by the `LuceneSearchReplacesFullText` migration).
+- `NewsSearchAnalyzer`: Lucene's Bulgarian analysis (stop words, BulStem light stemming) over text whose punctuation is
+  replaced with spaces and whose digits are split from letters ("2026г." / "01.02.2026" are found by "2026").
+  `NewsSearchQueryParser`: every word must match (title or text), "quoted words" are a phrase, `-word` excludes; a
+  letter stem of 5+ characters is matched as a prefix, as the stemmer gives "конкуренция" and "конкуренцията" different
+  stems. Results are the newest first; the page's news are then read from SQL by id.
+- `NewsSearchIndex` (singleton) keeps no text, only the id and the sort values, in `NewsSearch:IndexPath` (default
+  `App_Data/lucene` under the app folder; ~200 MB for 302k news). `NewsSearchIndexWorker` (hosted service in the web
+  app) builds it when it is missing or of another `SchemaVersion` (bump it when the analyzer or fields change; ~5 min
+  in production, searches show "индексът се изгражда" meanwhile), then every minute takes the news with a newer `Id` or
+  `ModifiedOn` (the DbContext sets `ModifiedOn` on insert too, as scraped news come with their `CreatedOn`; this also
+  catches the Sandbox's writes to the production DB) and hourly compares the ids with the database. The sync state is in
+  the index's commit data. A writer is opened per sync, so an overlapping IIS worker process just skips a sync while
+  the other holds `write.lock`; an interrupted rebuild is rolled back (`IndexWriter.Dispose` would commit it).
+- `/Administration/Dashboard` shows the index status and requests a full rebuild. The index can be deleted at any time.
+- `/News/List` without a search reads the page's ids from `IX_News_IsDeleted_CreatedOn_Id` first, then those rows:
+  with `Content` inside the `OFFSET` query, crawlers' deep pages scanned the whole table.
+
 ### Data access & mapping
 
 - Repository pattern: `IRepository<T>` and `IDeletableEntityRepository<T>` (soft-delete via

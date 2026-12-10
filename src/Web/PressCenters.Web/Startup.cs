@@ -37,6 +37,7 @@
     using PressCenters.Services.CronJobs;
     using PressCenters.Services.Data;
     using PressCenters.Services.Data.Images;
+    using PressCenters.Services.Data.Search;
     using PressCenters.Services.Mapping;
     using PressCenters.Services.Messaging;
     using PressCenters.Web.ViewModels;
@@ -139,6 +140,9 @@
             GlobalConstants.ImagesBaseUrl = services.AddImageStorage(
                 this.configuration,
                 Path.Combine(this.env.WebRootPath, "images"));
+
+            // The Lucene index of the news behind the search, built and kept up to date in this process (App_Data/lucene).
+            services.AddNewsSearch(this.configuration);
 
             // Application services
             services.AddTransient<IEmailSender>(

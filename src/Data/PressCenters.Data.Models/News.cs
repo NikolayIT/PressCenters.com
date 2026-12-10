@@ -25,8 +25,6 @@
 
         public string RemoteId { get; set; }
 
-        public string SearchText { get; set; }
-
         public virtual ICollection<NewsTag> Tags { get; set; }
     }
 }

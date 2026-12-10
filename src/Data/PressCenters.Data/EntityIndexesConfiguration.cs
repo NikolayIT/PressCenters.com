@@ -26,6 +26,11 @@
                 .HasIndex(x => new { x.IsDeleted, x.CreatedOn, x.Id })
                 .IsDescending(false, true, true);
 
+            // The search index takes the news added, changed or deleted since its previous sync (every minute) by ModifiedOn,
+            // which the DbContext also sets when a scraped news is inserted (it comes with its own CreatedOn).
+            modelBuilder.Entity<News>()
+                .HasIndex(x => x.ModifiedOn);
+
             // The latest main news of each source is a TOP(1) per source. With IsDeleted in the key it is a single
             // covering seek, not a backward scan past the other sources' rows (far back for a source that stopped
             // updating). Replaces the IX_MainNews_SourceId foreign key index.

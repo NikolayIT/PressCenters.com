@@ -5,10 +5,8 @@
     using System.Linq;
     using System.Net;
     using System.Net.Http;
-    using System.Text.RegularExpressions;
     using System.Threading.Tasks;
 
-    using AngleSharp.Html.Parser;
     using PressCenters.Common;
     using PressCenters.Data.Common.Repositories;
     using PressCenters.Data.Models;
@@ -16,8 +14,6 @@
 
     public class NewsService : INewsService
     {
-        private static readonly Regex NonAlphanumericRegex = new Regex(@"[^\w\d]", RegexOptions.Compiled);
-
         private readonly IDeletableEntityRepository<News> newsRepository;
 
         private readonly IImageStorage imageStorage;
@@ -50,8 +46,6 @@
                              SourceId = sourceId,
                              RemoteId = remoteId,
                          };
-            news.SearchText = this.GetSearchText(news);
-
             await this.newsRepository.AddAsync(news);
             await this.newsRepository.SaveChangesAsync();
             return news.Id;
@@ -75,7 +69,6 @@
             news.ImageUrl = remoteNews.ImageUrl;
             news.Content = remoteNews.Content;
             news.RemoteId = remoteNews.RemoteId;
-            news.SearchText = this.GetSearchText(news);
             //// We should not update the PostDate here
 
             await this.newsRepository.SaveChangesAsync();
@@ -84,27 +77,6 @@
         public int Count()
         {
             return this.newsRepository.All().Count();
-        }
-
-        public string GetSearchText(News news)
-        {
-            // Get only text from content
-            var parser = new HtmlParser();
-            var document = parser.ParseDocument($"<html><body>{news.Content}</body></html>");
-
-            // Append title
-            var text = news.Title + " " + document.Body.TextContent;
-            text = text.ToLower();
-
-            // Remove all non-alphanumeric characters (a static compiled instance: compiling a new Regex per call
-            // costs far more than the replace itself)
-            text = NonAlphanumericRegex.Replace(text, " ");
-
-            // Split words and remove duplicate values
-            var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(x => x.Length > 1).Distinct();
-
-            // Combine all words
-            return string.Join(" ", words);
         }
 
         public async Task<bool> SaveImageAsync(string imageUrl, int newsId, bool useProxy = false, bool checkCertificateRevocation = false)

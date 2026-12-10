@@ -399,9 +399,6 @@ namespace PressCenters.Data.Migrations
                     b.Property<string>("RemoteId")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<string>("SearchText")
-                        .HasColumnType("nvarchar(max)");
-
                     b.Property<int?>("SourceId")
                         .HasColumnType("int");
 
@@ -411,6 +408,8 @@ namespace PressCenters.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("IsDeleted");
+
+                    b.HasIndex("ModifiedOn");
 
                     b.HasIndex("SourceId");
 

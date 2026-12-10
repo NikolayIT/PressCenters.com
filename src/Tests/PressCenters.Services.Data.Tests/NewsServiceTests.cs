@@ -44,17 +44,6 @@
             Assert.Equal(2, dbContext.News.Count());
         }
 
-        [Fact]
-        public void GetSearchTextShouldKeepDistinctLowercaseWordsOfTitleAndContentText()
-        {
-            var service = CreateService(null);
-
-            var searchText = service.GetSearchText(
-                new News { Title = "Новина: Тест", Content = "<p>Първи <b>тест</b>, втори-ред; a 42!</p>" });
-
-            Assert.Equal("новина тест първи втори ред 42", searchText);
-        }
-
         private static ApplicationDbContext CreateDbContext() =>
             new ApplicationDbContext(
                 new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);

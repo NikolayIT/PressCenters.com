@@ -345,3 +345,5 @@ healthchecksdb
 /Tests/Sandbox/appsettings.Production.json
 *.min.css
 *.min.js
+# The Lucene search index (NewsSearch:IndexPath, built from the database)
+**/App_Data/lucene/

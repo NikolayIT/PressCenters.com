@@ -12,3 +12,26 @@
     Empty OriginalUrl: @this.Model.CountNullNewsOriginalUrl --
     Empty RemoteId: @this.Model.CountNullNewsRemoteId
 </h4>
+
+@{ var index = this.Model.SearchIndex; }
+<h4 class="mt-4">Search index (Lucene)</h4>
+<ul>
+    <li>News: @(index.DocumentsCount?.ToString("N0") ?? "no index yet"), @((index.SizeInBytes / 1048576.0).ToString("N1")) MB in @index.IndexPath</li>
+    <li>Last sync: @(index.LastSyncUtc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss") ?? "never")@(index.IsLockedByAnotherProcess ? " (locked by another process)" : string.Empty)</li>
+    <li>Last rebuild: @(index.LastRebuildUtc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss") ?? "not in this process"), @(index.LastRebuildDuration?.ToString(@"hh\:mm\:ss") ?? "-")</li>
+    @if (index.IsRebuilding)
+    {
+        <li>Rebuilding: @index.RebuildProcessed.ToString("N0") / @index.RebuildTotal.ToString("N0")</li>
+    }
+    else if (index.IsRebuildRequested)
+    {
+        <li>Rebuild requested</li>
+    }
+    @if (index.LastError != null)
+    {
+        <li class="text-danger">Last error: @index.LastError</li>
+    }
+</ul>
+<form method="post" asp-area="Administration" asp-controller="Dashboard" asp-action="RebuildSearchIndex">
+    <button type="submit" class="btn btn-outline-secondary" @(index.IsRebuilding || index.IsRebuildRequested ? "disabled" : null)>Rebuild the search index</button>
+</form>

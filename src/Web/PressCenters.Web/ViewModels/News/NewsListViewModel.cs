@@ -17,5 +17,8 @@
         public int NextPage => this.CurrentPage == this.PagesCount ? this.PagesCount : this.CurrentPage + 1;
 
         public string Search { get; set; }
+
+        // The search index is being built for the first time (a few minutes after the first start).
+        public bool IsSearchUnavailable { get; set; }
     }
 }

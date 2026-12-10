@@ -13,26 +13,31 @@
 }
 
 @section Head {
-    @if (this.Model.CurrentPage == 1 && string.IsNullOrWhiteSpace(this.Model.Search))
+    @if (!string.IsNullOrWhiteSpace(this.Model.Search))
+    {
+        <meta name="robots" content="noindex, follow" />
+    }
+    else if (this.Model.CurrentPage == 1)
     {
         @this.Html.Raw("<script type=\"application/ld+json\">" + GoogleNews.BuildOrganizationJson(GlobalConstants.SystemName, GlobalConstants.SystemBaseUrl, GlobalConstants.SystemLogoUrl) + "</script>")
     }
 }
 
-@if (!string.IsNullOrWhiteSpace(this.Model.Search))
+@if (this.Model.IsSearchUnavailable)
+{
+    <div class="alert alert-warning">Търсенето ще работи след няколко минути: индексът за търсене се изгражда.</div>
+}
+else if (!string.IsNullOrWhiteSpace(this.Model.Search))
 {
     <h3>Търсене за "@this.Model.Search", страница @this.Model.CurrentPage, резултати @this.Model.NewsCount</h3>
 }
 
-@if (this.User.Identity.IsAuthenticated)
-{
-    <form method="get" asp-controller="News" asp-action="List" asp-route-id="1">
-        <div class="input-group mb-4">
-            <input type="search" name="search" class="form-control" value="@this.Model.Search" placeholder="Въведете думи за търсене, разделени с интервал..." />
-            <input type="submit" value="Търси" class="btn btn-outline-secondary" />
-        </div>
-    </form>
-}
+<form method="get" asp-controller="News" asp-action="List" asp-route-id="1">
+    <div class="input-group mb-4">
+        <input type="search" name="search" class="form-control" value="@this.Model.Search" placeholder="Думи за търсене, &quot;точна фраза&quot;, -дума, която да липсва..." title="Намира новините с всички думи в някоя от формите им (&quot;дрон&quot; намира и &quot;дронове&quot;). Думи в кавички се търсят като фраза, а дума с тире отпред изключва новините, в които я има." />
+        <input type="submit" value="Търси" class="btn btn-outline-secondary" />
+    </div>
+</form>
 
 @foreach (var news in this.Model.News)
 {
