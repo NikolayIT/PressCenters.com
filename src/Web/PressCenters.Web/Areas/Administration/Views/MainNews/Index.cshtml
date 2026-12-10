@@ -1,0 +1,56 @@
+﻿@using PressCenters.Web.Areas.Administration.Services
+@model PressCenters.Web.Areas.Administration.ViewModels.MainNews.IndexViewModel
+@{
+    this.ViewData["Title"] = "Main news";
+    string Local(DateTime? utc) => utc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "-";
+    var job = this.Model.Job;
+}
+
+<p class="text-muted">
+    The headline tiles of the home page. MainNewsGetterJob reads every provider every 2 minutes and does not fail for a
+    broken one (it only writes to its console in Hangfire), so a headline that has not changed for
+    @MainNewsSourceHealth.StaleAfter.TotalHours hours is the sign: its site has probably changed its markup.
+</p>
+
+<div class="d-flex align-items-center gap-3 mb-3">
+    @if (job == null)
+    {
+        <span class="text-danger">There is no MainNewsGetterJob.</span>
+    }
+    else
+    {
+        <span>Job: last run @Local(job.LastExecution) @job.LastJobState, next @Local(job.NextExecution)</span>
+        <form method="post" asp-area="Administration" asp-controller="MainNews" asp-action="RunNow">
+            <button type="submit" class="btn btn-sm btn-outline-secondary">Run now</button>
+        </form>
+    }
+</div>
+
+<table class="table table-sm table-hover align-middle">
+    <thead>
+        <tr>
+            <th>Provider</th>
+            <th>Headline changed</th>
+            <th>Headline</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var source in this.Model.Sources)
+        {
+            <tr class="@(source.IsStale ? "table-warning" : null)">
+                <td><a href="@source.Url" target="_blank" rel="noopener" title="@source.TypeName">@source.Name</a></td>
+                <td class="text-nowrap">@Local(source.Last?.CreatedOn)</td>
+                <td>
+                    @if (source.Last?.OriginalUrl != null)
+                    {
+                        <a href="@source.Last.OriginalUrl" target="_blank" rel="noopener">@source.Last.Title</a>
+                    }
+                    else
+                    {
+                        @source.Last?.Title
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

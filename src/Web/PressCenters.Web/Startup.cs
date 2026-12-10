@@ -40,6 +40,7 @@
     using PressCenters.Services.Data.Search;
     using PressCenters.Services.Mapping;
     using PressCenters.Services.Messaging;
+    using PressCenters.Web.Areas.Administration.Services;
     using PressCenters.Web.ViewModels;
 
     using WebOptimizer;
@@ -48,8 +49,6 @@
 
     public class Startup
     {
-        private const string SourceJobIdPrefix = "GetLatestPublicationsJob_";
-
         private readonly IConfiguration configuration;
         private readonly IWebHostEnvironment env;
 
@@ -152,6 +151,12 @@
             services.AddTransient<ISourcesService, SourcesService>();
             services.AddTransient<IMainNewsSourcesService, MainNewsSourcesService>();
             services.AddTransient<ISlugGenerator, SlugGenerator>();
+
+            // Administration
+            services.AddScoped<DatabaseStatistics>();
+            services.AddScoped<HangfireMonitor>();
+            services.AddScoped<SourcesHealth>();
+            services.AddScoped<MainNewsHealth>();
         }
 
         public void Configure(
@@ -244,13 +249,13 @@
             ApplicationDbContext dbContext)
         {
             recurringJobManager.AddOrUpdate<DbCleanupJob>("DbCleanupJob", x => x.Work(), Cron.Weekly);
-            recurringJobManager.AddOrUpdate<MainNewsGetterJob>("MainNewsGetterJob", x => x.Work(null), "*/2 * * * *");
+            recurringJobManager.AddOrUpdate<MainNewsGetterJob>(MainNewsGetterJob.RecurringJobId, x => x.Work(null), "*/2 * * * *");
 
             var jobIds = new HashSet<string>();
             var sources = dbContext.Sources.ToList().Where(x => !SourcesSeeder.RetiredTypeNames.Contains(x.TypeName));
             foreach (var source in sources)
             {
-                var jobId = $"{SourceJobIdPrefix}{source.Id}_{source.ShortName}";
+                var jobId = GetLatestPublicationsJob.GetRecurringJobId(source);
                 jobIds.Add(jobId);
                 recurringJobManager.AddOrUpdate<GetLatestPublicationsJob>(
                     jobId,
@@ -264,7 +269,8 @@
             using var connection = jobStorage.GetConnection();
             foreach (var job in connection.GetRecurringJobs())
             {
-                if (job.Id.StartsWith(SourceJobIdPrefix, StringComparison.Ordinal) && !jobIds.Contains(job.Id))
+                if (job.Id.StartsWith(GetLatestPublicationsJob.RecurringJobIdPrefix, StringComparison.Ordinal)
+                    && !jobIds.Contains(job.Id))
                 {
                     recurringJobManager.RemoveIfExists(job.Id);
                 }

@@ -1,9 +1,23 @@
 ﻿@{
     this.Layout = "_BaseLayout";
+    var controller = this.ViewContext.RouteData.Values["controller"]?.ToString();
+    string Active(string name) => string.Equals(controller, name, StringComparison.OrdinalIgnoreCase) ? "active" : null;
 }
 
 <div class="container">
+    <ul class="nav nav-tabs mt-3 mb-3">
+        <li class="nav-item"><a class="nav-link @Active("Dashboard")" asp-area="Administration" asp-controller="Dashboard" asp-action="Index">Dashboard</a></li>
+        <li class="nav-item"><a class="nav-link @Active("Sources")" asp-area="Administration" asp-controller="Sources" asp-action="Index">Sources</a></li>
+        <li class="nav-item"><a class="nav-link @Active("MainNews")" asp-area="Administration" asp-controller="MainNews" asp-action="Index">Main news</a></li>
+        <li class="nav-item"><a class="nav-link @Active("SearchIndex")" asp-area="Administration" asp-controller="SearchIndex" asp-action="Index">Search index</a></li>
+        <li class="nav-item"><a class="nav-link @Active("Database")" asp-area="Administration" asp-controller="Database" asp-action="Index">Database</a></li>
+        <li class="nav-item"><a class="nav-link" href="/hangfire">Hangfire</a></li>
+    </ul>
     <h2>@this.ViewData["Title"]</h2>
+    @if (this.TempData["Message"] is string message)
+    {
+        <div class="alert alert-info">@message</div>
+    }
     <main role="main" class="pb-3">
         @this.RenderBody()
     </main>

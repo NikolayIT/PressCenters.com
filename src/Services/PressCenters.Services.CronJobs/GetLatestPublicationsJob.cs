@@ -17,6 +17,11 @@
 
     public class GetLatestPublicationsJob
     {
+        /// <summary>
+        /// The ids of the recurring jobs of the sources start with this; Startup removes any other job that does.
+        /// </summary>
+        public const string RecurringJobIdPrefix = "GetLatestPublicationsJob_";
+
         private readonly IDeletableEntityRepository<Source> sourcesRepository;
 
         private readonly INewsService newsService;
@@ -28,6 +33,9 @@
             this.sourcesRepository = sourcesRepository;
             this.newsService = newsService;
         }
+
+        public static string GetRecurringJobId(Source source) =>
+            $"{RecurringJobIdPrefix}{source.Id}_{source.ShortName}";
 
         [AutomaticRetry(Attempts = 0)]
         public async Task Work(string typeName, PerformContext context)

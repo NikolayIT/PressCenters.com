@@ -1,37 +1,97 @@
 ﻿@model PressCenters.Web.Areas.Administration.ViewModels.Dashboard.IndexViewModel
 @{
     this.ViewData["Title"] = "Admin dashboard";
+    var index = this.Model.SearchIndex;
+    var hangfire = this.Model.Hangfire;
+    string Local(DateTime? utc) => utc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "never";
 }
 
-<h4>
-    Users: @this.Model.UsersCount
-</h4>
+@if (this.Model.Alerts.Count == 0)
+{
+    <div class="alert alert-success">Everything looks fine.</div>
+}
+@foreach (var alert in this.Model.Alerts)
+{
+    <div class="alert alert-@alert.Level d-flex justify-content-between align-items-start">
+        <span>@alert.Text</span>
+        <a class="ms-3 text-nowrap" asp-area="Administration" asp-controller="@alert.Controller" asp-action="Index">Details</a>
+    </div>
+}
 
-<h4>
-    Empty ImageUrl: @this.Model.CountNullNewsImageUrls --
-    Empty OriginalUrl: @this.Model.CountNullNewsOriginalUrl --
-    Empty RemoteId: @this.Model.CountNullNewsRemoteId
-</h4>
+<div class="row row-cols-1 row-cols-md-3 g-3 mb-4">
+    <div class="col">
+        <div class="card h-100">
+            <div class="card-header">News</div>
+            <div class="card-body">
+                <div>Total: <strong>@this.Model.NewsCount.ToString("N0")</strong></div>
+                <div>Published in the last 24 hours: @this.Model.NewsLast24Hours.ToString("N0")</div>
+                <div>Published in the last 7 days: @this.Model.NewsLast7Days.ToString("N0")</div>
+                <div>Users: @this.Model.UsersCount.ToString("N0")</div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100">
+            <div class="card-header"><a asp-area="Administration" asp-controller="Sources" asp-action="Index">Sources</a></div>
+            <div class="card-body">
+                <div>Active: <strong>@this.Model.SourcesCount</strong></div>
+                <div class="@(this.Model.FailingSourcesCount > 0 ? "text-danger" : null)">Failing: @this.Model.FailingSourcesCount</div>
+                <div>Quiet: @this.Model.QuietSourcesCount</div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100">
+            <div class="card-header"><a asp-area="Administration" asp-controller="MainNews" asp-action="Index">Main news</a></div>
+            <div class="card-body">
+                <div>Providers: <strong>@this.Model.MainNewsSourcesCount</strong></div>
+                <div class="@(this.Model.StaleMainNewsSourcesCount > 0 ? "text-warning" : null)">Unchanged for a day: @this.Model.StaleMainNewsSourcesCount</div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100">
+            <div class="card-header"><a href="/hangfire">Hangfire</a></div>
+            <div class="card-body">
+                <div>Servers: <strong>@hangfire.Servers</strong>, recurring jobs: @hangfire.Recurring</div>
+                <div>Processing: @hangfire.Processing, enqueued: @hangfire.Enqueued, scheduled: @hangfire.Scheduled</div>
+                <div>Failed (kept 7 days): @hangfire.Failed.ToString("N0")</div>
+                <div>Succeeded (kept 1 day): @hangfire.Succeeded.ToString("N0")</div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100">
+            <div class="card-header"><a asp-area="Administration" asp-controller="SearchIndex" asp-action="Index">Search index</a></div>
+            <div class="card-body">
+                <div>News: <strong>@(index.DocumentsCount?.ToString("N0") ?? "no index yet")</strong>@(index.IsRebuilding ? $" (rebuilding: {index.RebuildProcessed:N0} / {index.RebuildTotal:N0})" : null)</div>
+                <div>Size: @((index.SizeInBytes / 1048576.0).ToString("N1")) MB</div>
+                <div>Last sync: @Local(index.LastSyncUtc)</div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100">
+            <div class="card-header"><a asp-area="Administration" asp-controller="Database" asp-action="Index">Database</a></div>
+            <div class="card-body">
+                @foreach (var file in this.Model.DatabaseFiles)
+                {
+                    <div>@file.Type: @file.UsedMb.ToString("N0") MB used of @file.SizeMb.ToString("N0") MB</div>
+                }
+                @if (this.Model.DiskFreeBytes != null)
+                {
+                    <div>Disk: @((this.Model.DiskFreeBytes.Value / 1073741824.0).ToString("N1")) GB free of @((this.Model.DiskTotalBytes.Value / 1073741824.0).ToString("N0")) GB</div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
 
-@{ var index = this.Model.SearchIndex; }
-<h4 class="mt-4">Search index (Lucene)</h4>
-<ul>
-    <li>News: @(index.DocumentsCount?.ToString("N0") ?? "no index yet"), @((index.SizeInBytes / 1048576.0).ToString("N1")) MB in @index.IndexPath</li>
-    <li>Last sync: @(index.LastSyncUtc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss") ?? "never")@(index.IsLockedByAnotherProcess ? " (locked by another process)" : string.Empty)</li>
-    <li>Last rebuild: @(index.LastRebuildUtc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss") ?? "not in this process"), @(index.LastRebuildDuration?.ToString(@"hh\:mm\:ss") ?? "-")</li>
-    @if (index.IsRebuilding)
+<h4>News published per day</h4>
+<table class="table table-sm table-striped w-auto">
+    <tr><th>Day</th><th class="text-end">News</th></tr>
+    @foreach (var day in this.Model.NewsPerDay)
     {
-        <li>Rebuilding: @index.RebuildProcessed.ToString("N0") / @index.RebuildTotal.ToString("N0")</li>
+        <tr><td>@day.Key.ToString("ddd dd.MM.yyyy")</td><td class="text-end">@day.Value</td></tr>
     }
-    else if (index.IsRebuildRequested)
-    {
-        <li>Rebuild requested</li>
-    }
-    @if (index.LastError != null)
-    {
-        <li class="text-danger">Last error: @index.LastError</li>
-    }
-</ul>
-<form method="post" asp-area="Administration" asp-controller="Dashboard" asp-action="RebuildSearchIndex">
-    <button type="submit" class="btn btn-outline-secondary" @(index.IsRebuilding || index.IsRebuildRequested ? "disabled" : null)>Rebuild the search index</button>
-</form>
+</table>

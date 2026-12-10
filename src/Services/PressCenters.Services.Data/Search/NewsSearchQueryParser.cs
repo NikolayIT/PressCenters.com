@@ -80,6 +80,25 @@
             return query;
         }
 
+        internal static List<(string Term, int Position)> Analyze(Analyzer analyzer, string text)
+        {
+            var terms = new List<(string Term, int Position)>();
+            using var stream = analyzer.GetTokenStream(NewsSearchDocument.ContentField, text);
+            var term = stream.AddAttribute<ICharTermAttribute>();
+            var increment = stream.AddAttribute<IPositionIncrementAttribute>();
+            stream.Reset();
+            var position = -1;
+            while (stream.IncrementToken())
+            {
+                // A removed stop word leaves a gap in the positions, as it does in the indexed text.
+                position += increment.PositionIncrement;
+                terms.Add((term.ToString(), position));
+            }
+
+            stream.End();
+            return terms;
+        }
+
         // One term, or the terms of a phrase or of a word the analyzer split ("2026г" is "2026 г", "COVID-19" is
         // "covid 19"), which must then stand next to each other.
         private static Query InTitleOrContent(IList<(string Term, int Position)> terms) =>
@@ -109,25 +128,6 @@
             }
 
             return phrase;
-        }
-
-        private static List<(string Term, int Position)> Analyze(Analyzer analyzer, string text)
-        {
-            var terms = new List<(string Term, int Position)>();
-            using var stream = analyzer.GetTokenStream(NewsSearchDocument.ContentField, text);
-            var term = stream.AddAttribute<ICharTermAttribute>();
-            var increment = stream.AddAttribute<IPositionIncrementAttribute>();
-            stream.Reset();
-            var position = -1;
-            while (stream.IncrementToken())
-            {
-                // A removed stop word leaves a gap in the positions, as it does in the indexed text.
-                position += increment.PositionIncrement;
-                terms.Add((term.ToString(), position));
-            }
-
-            stream.End();
-            return terms;
         }
     }
 }

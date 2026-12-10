@@ -1,0 +1,168 @@
+﻿@model PressCenters.Web.Areas.Administration.ViewModels.SearchIndex.IndexViewModel
+@{
+    this.ViewData["Title"] = "Search index";
+    var status = this.Model.Status;
+    string Local(DateTime? utc) => utc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss") ?? "-";
+    var difference = status.DocumentsCount - this.Model.DatabaseNewsCount;
+}
+
+<p class="text-muted">
+    The Lucene.NET index behind the search (see CLAUDE.md, "Search"). It keeps no text, only the analyzed title and
+    text of each news; the worker in the site syncs it every minute and builds it when it is missing or of another
+    schema version. It can be deleted or rebuilt at any time: the database has everything.
+</p>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-6">
+        <table class="table table-sm mb-2">
+            <tr>
+                <th>News in the index</th>
+                <td>
+                    @(status.DocumentsCount?.ToString("N0") ?? "no index yet")
+                    @if (difference != null && difference != 0)
+                    {
+                        <span class="@(Math.Abs(difference.Value) > 50 ? "text-danger" : "text-muted")">(@difference.Value.ToString("+#;-#") against the database's @this.Model.DatabaseNewsCount.ToString("N0"))</span>
+                    }
+                </td>
+            </tr>
+            <tr><th>Deleted documents until a merge</th><td>@status.DeletedDocumentsCount?.ToString("N0")</td></tr>
+            <tr><th>Segments</th><td>@status.SegmentsCount</td></tr>
+            <tr><th>Size</th><td>@((status.SizeInBytes / 1048576.0).ToString("N1")) MB</td></tr>
+            <tr><th>Folder</th><td class="text-break">@status.IndexPath</td></tr>
+            <tr>
+                <th>Schema version</th>
+                <td>
+                    @(status.IndexSchemaVersion ?? "-")
+                    @if (status.IndexSchemaVersion != null && status.IndexSchemaVersion != status.SchemaVersion)
+                    {
+                        <span class="text-warning">(the code's is @status.SchemaVersion: it is being built again)</span>
+                    }
+                </td>
+            </tr>
+        </table>
+    </div>
+    <div class="col-md-6">
+        <table class="table table-sm mb-2">
+            <tr><th>Newest news id taken</th><td>@status.LastId</td></tr>
+            <tr><th>Newest ModifiedOn taken</th><td>@Local(status.LastModifiedOn)</td></tr>
+            <tr>
+                <th>Last sync</th>
+                <td>@Local(status.LastSyncUtc)@(status.IsLockedByAnotherProcess ? " (locked by another process)" : null)</td>
+            </tr>
+            <tr>
+                <th>Last rebuild</th>
+                <td>@(status.LastRebuildUtc == null ? "not in this process" : $"{Local(status.LastRebuildUtc)}, {status.LastRebuildDuration:hh\\:mm\\:ss}")</td>
+            </tr>
+            @if (status.IsRebuilding)
+            {
+                <tr><th>Rebuilding</th><td>@status.RebuildProcessed.ToString("N0") / @status.RebuildTotal.ToString("N0")</td></tr>
+            }
+            else if (status.IsRebuildRequested)
+            {
+                <tr><th>Rebuild</th><td>requested</td></tr>
+            }
+            @if (status.LastError != null)
+            {
+                <tr><th>Last error</th><td class="text-danger text-break">@status.LastError</td></tr>
+            }
+        </table>
+        <form method="post" asp-area="Administration" asp-controller="SearchIndex" asp-action="Rebuild">
+            <button type="submit" class="btn btn-outline-secondary" disabled="@(status.IsRebuilding || status.IsRebuildRequested)">Rebuild the index</button>
+        </form>
+    </div>
+</div>
+
+<h4>Try a search</h4>
+<form method="get" asp-area="Administration" asp-controller="SearchIndex" asp-action="Index" class="mb-3">
+    <div class="input-group">
+        <input type="search" name="search" class="form-control" value="@this.Model.Search" placeholder="министерство &quot;пътна безопасност&quot; -ковид" />
+        <button type="submit" class="btn btn-outline-secondary">Search</button>
+    </div>
+</form>
+@if (this.Model.Search != null)
+{
+    var explanation = this.Model.Explanation;
+    if (explanation == null)
+    {
+        <p class="text-muted">Nothing to search for: only stop words or punctuation.</p>
+    }
+    else if (!explanation.Result.IsAvailable)
+    {
+        <p class="text-warning">There is no index yet.</p>
+    }
+    else
+    {
+        <p>
+            <code>@explanation.Query</code><br />
+            @explanation.Result.TotalCount.ToString("N0") news in @explanation.Elapsed.TotalMilliseconds.ToString("N1") ms;
+            the newest @this.Model.Results.Count:
+        </p>
+        <table class="table table-sm">
+            @foreach (var news in this.Model.Results)
+            {
+                <tr class="@(news.Title == null || news.IsDeleted ? "table-warning" : null)">
+                    <td>@news.Id</td>
+                    <td class="text-nowrap">@news.CreatedOn.ToString("dd.MM.yyyy")</td>
+                    <td>@news.SourceShortName</td>
+                    <td>
+                        @if (news.Title == null)
+                        {
+                            <span>not in the database (removed from the index at the next hourly reconcile)</span>
+                        }
+                        else
+                        {
+                            <a asp-area="" asp-controller="News" asp-action="ById" asp-route-id="@news.Id">@news.Title</a>
+                            @(news.IsDeleted ? " (deleted: removed from the index at the next sync)" : null)
+                        }
+                    </td>
+                </tr>
+            }
+        </table>
+    }
+}
+
+<h4>Analyze a text</h4>
+<form method="get" asp-area="Administration" asp-controller="SearchIndex" asp-action="Index" class="mb-3">
+    <div class="input-group">
+        <input type="text" name="text" class="form-control" value="@this.Model.Text" placeholder="Министерството на земеделието, 2026г." />
+        <button type="submit" class="btn btn-outline-secondary">Analyze</button>
+    </div>
+</form>
+@if (this.Model.Terms != null)
+{
+    <p>
+        Normalized: <code>@this.Model.NormalizedText</code><br />
+        Terms (after the stop words and the stemmer): @foreach (var term in this.Model.Terms)
+        {
+            <code class="me-2">@term</code>
+        }
+    </p>
+    <p class="text-muted small">A search word matches its term; a letter term of 5+ characters also matches the terms that start with it.</p>
+}
+
+<h4>Look up a news</h4>
+<form method="get" asp-area="Administration" asp-controller="SearchIndex" asp-action="Index" class="mb-3">
+    <div class="input-group w-auto">
+        <input type="number" name="newsId" class="form-control" value="@this.Model.NewsId" placeholder="News id" min="1" />
+        <button type="submit" class="btn btn-outline-secondary">Look up</button>
+    </div>
+</form>
+@if (this.Model.NewsId != null)
+{
+    var news = this.Model.News;
+    var expected = news != null && !news.IsDeleted;
+    <p class="@(this.Model.IsNewsInIndex != null && this.Model.IsNewsInIndex != expected ? "text-danger" : null)">
+        In the index: @(this.Model.IsNewsInIndex == null ? "there is no index" : this.Model.IsNewsInIndex.Value ? "yes" : "no").
+        @if (news == null)
+        {
+            <span>The database has no news @this.Model.NewsId.</span>
+        }
+        else
+        {
+            <span>
+                Database: <a asp-area="" asp-controller="News" asp-action="ById" asp-route-id="@news.Id">@news.Title</a>
+                (@news.SourceShortName, published @news.CreatedOn.ToString("dd.MM.yyyy HH:mm"), modified @Local(news.ModifiedOn)@(news.IsDeleted ? ", deleted" : null)).
+            </span>
+        }
+    </p>
+}

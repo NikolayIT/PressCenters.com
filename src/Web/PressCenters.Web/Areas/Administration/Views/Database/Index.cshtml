@@ -1,0 +1,61 @@
+﻿@model PressCenters.Web.Areas.Administration.ViewModels.Database.IndexViewModel
+@{
+    this.ViewData["Title"] = "Database";
+    string Gb(long bytes) => (bytes / 1073741824.0).ToString("N1") + " GB";
+}
+
+<div class="row g-3">
+    <div class="col-md-6">
+        <h4>Files</h4>
+        <table class="table table-sm">
+            <tr><th>File</th><th class="text-end">Size</th><th class="text-end">Used</th></tr>
+            @foreach (var file in this.Model.Files)
+            {
+                <tr title="@file.PhysicalName">
+                    <td>@file.Name (@file.Type)</td>
+                    <td class="text-end">@file.SizeMb.ToString("N0") MB</td>
+                    <td class="text-end">@file.UsedMb.ToString("N0") MB</td>
+                </tr>
+            }
+        </table>
+        <p class="text-muted small">
+            The data file was shrunk to 10 GB on 2026-12-10 (from 61 GB, of which 6 GB were used); it keeps free room for
+            the weekly rebuild of PK_News in DbCleanupJob.
+        </p>
+
+        <h4>Disk</h4>
+        <p>
+            @if (this.Model.DiskFreeBytes != null)
+            {
+                <span>@this.Model.DriveName @Gb(this.Model.DiskFreeBytes.Value) free of @Gb(this.Model.DiskTotalBytes.Value).</span>
+            }
+            else
+            {
+                <span>Unknown: @this.Model.DriveName</span>
+            }
+            The search index takes @((this.Model.SearchIndexBytes / 1048576.0).ToString("N1")) MB of it.
+        </p>
+
+        <h4>News data</h4>
+        <table class="table table-sm w-auto">
+            <tr><td>News</td><td class="text-end">@this.Model.NewsCount.ToString("N0")</td></tr>
+            <tr><td>Without an image</td><td class="text-end">@this.Model.NewsWithoutImage.ToString("N0")</td></tr>
+            <tr><td>Without an original URL</td><td class="text-end">@this.Model.NewsWithoutOriginalUrl.ToString("N0")</td></tr>
+            <tr><td>Without a remote id</td><td class="text-end">@this.Model.NewsWithoutRemoteId.ToString("N0")</td></tr>
+        </table>
+    </div>
+    <div class="col-md-6">
+        <h4>The largest tables</h4>
+        <table class="table table-sm">
+            <tr><th>Table</th><th class="text-end">Rows</th><th class="text-end">Size</th></tr>
+            @foreach (var table in this.Model.Tables)
+            {
+                <tr>
+                    <td>@table.Name</td>
+                    <td class="text-end">@table.Rows.ToString("N0")</td>
+                    <td class="text-end">@table.TotalMb.ToString("N0") MB</td>
+                </tr>
+            }
+        </table>
+    </div>
+</div>

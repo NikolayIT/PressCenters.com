@@ -262,6 +262,47 @@
             Assert.Null(restarted.GetStatus().LastRebuildUtc);
         }
 
+        [Fact]
+        public void ExplainAnalyzeAndContainsShouldDescribeTheIndex()
+        {
+            var news = this.AddNews("Министерството на културата", "<p>Текст</p>", new DateTime(2026, 1, 1));
+            var index = this.CreateIndex();
+            Assert.Null(index.Contains(news));
+
+            index.Sync(this.newsRepository);
+            var explanation = index.Explain("министерство -спорт", 10);
+
+            Assert.Equal("+(title:министерств* content:министерств*) -(title:спорт* content:спорт*)", explanation.Query);
+            Assert.Equal(new[] { news }, explanation.Result.Ids);
+            Assert.Null(index.Explain("и на", 10));
+            Assert.Equal(new[] { "министерств", "култур" }, index.Analyze("Министерството на културата"));
+            Assert.Empty(index.Analyze(null));
+            Assert.True(index.Contains(news));
+            Assert.False(index.Contains(news + 1));
+        }
+
+        [Fact]
+        public void GetStatusShouldShowTheCommittedState()
+        {
+            var first = this.AddNews("Първа", "<p>Текст</p>", new DateTime(2026, 1, 1));
+            var second = this.AddNews("Втора", "<p>Текст</p>", new DateTime(2026, 1, 2));
+            var index = this.CreateSyncedIndex();
+            this.dbContext.News.Find(first).Title = "Първа променена";
+            this.dbContext.SaveChanges();
+            index.Sync(this.newsRepository);
+
+            var status = index.GetStatus();
+
+            Assert.Equal(2, status.DocumentsCount);
+            Assert.Equal(status.SchemaVersion, status.IndexSchemaVersion);
+            Assert.Equal(second, status.LastId);
+            Assert.Equal(this.dbContext.News.Max(x => x.ModifiedOn), status.LastModifiedOn);
+            Assert.True(status.SegmentsCount >= 1);
+            Assert.True(status.SizeInBytes > 0);
+            Assert.NotNull(status.LastSyncUtc);
+            Assert.Null(status.LastError);
+        }
+
         [Theory]
         [InlineData("Бюджет 2026г.", "Бюджет 2026 г ")]
         [InlineData("01.02.2026, COVID-19", "01 02 2026 COVID 19")]

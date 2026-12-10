@@ -105,6 +105,13 @@ the soft-delete query filter, so its news would show without a source.
 
 The Hangfire dashboard is at `/hangfire` (production only, Administrator role required).
 
+The administration (`/Administration`, Administrator role) is for watching the site: the dashboard lists alerts (failing
+or job-less sources, main news providers whose headline has not changed for 24 h, a stale or incomplete search index,
+low disk, no Hangfire server in production); Sources shows each source's last run, its error and a "Run now"
+(`IRecurringJobManager.Trigger`); Main news, Search index (status, query tester, analyzer, id lookup, rebuild) and
+Database (files, largest tables, disk). The data comes from `Areas/Administration/Services` (`HangfireMonitor` reads
+Hangfire's storage, so it works on a dev box too) and `PressCenters.Data.DatabaseStatistics`.
+
 ### Images
 
 `NewsService.SaveImageAsync` downloads each article image, renders two lossy WebP thumbnails with `ImageThumbnails`

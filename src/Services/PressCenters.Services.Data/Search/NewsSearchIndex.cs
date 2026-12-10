@@ -96,36 +96,39 @@
         public NewsSearchResult Search(string search, int skip, int take)
         {
             var query = NewsSearchQueryParser.Parse(search, this.analyzer);
+            return query == null ? null : this.SearchNewestFirst(query, skip, take);
+        }
+
+        public NewsSearchExplanation Explain(string search, int take)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            var query = NewsSearchQueryParser.Parse(search, this.analyzer);
             if (query == null)
             {
                 return null;
             }
 
+            var result = this.SearchNewestFirst(query, 0, take);
+            return new NewsSearchExplanation { Query = query.ToString(), Result = result, Elapsed = stopwatch.Elapsed };
+        }
+
+        public IReadOnlyList<string> Analyze(string text) =>
+            string.IsNullOrEmpty(text)
+                ? Array.Empty<string>()
+                : NewsSearchQueryParser.Analyze(this.analyzer, text).Select(x => x.Term).ToList();
+
+        public bool? Contains(int newsId)
+        {
             var manager = this.GetSearcherManager();
             if (manager == null)
             {
-                return NewsSearchResult.Unavailable;
+                return null;
             }
 
-            skip = Math.Max(skip, 0);
-            take = Math.Max(take, 0);
             var searcher = manager.Acquire();
             try
             {
-                // The collector allocates room for skip + take hits up front, so a page past the last one only counts.
-                var maxDoc = searcher.IndexReader.MaxDoc;
-                if (take == 0 || skip >= maxDoc)
-                {
-                    var counter = new TotalHitCountCollector();
-                    searcher.Search(query, counter);
-                    return new NewsSearchResult(counter.TotalHits, Array.Empty<int>());
-                }
-
-                var hits = searcher.Search(query, null, Math.Min(skip + take, maxDoc), NewestFirst);
-                var ids = hits.ScoreDocs.Skip(skip)
-                    .Select(x => int.Parse(searcher.Doc(x.Doc).Get(NewsSearchDocument.IdField), CultureInfo.InvariantCulture))
-                    .ToList();
-                return new NewsSearchResult(hits.TotalHits, ids);
+                return searcher.Search(new TermQuery(NewsSearchDocument.IdTerm(newsId)), 1).TotalHits > 0;
             }
             finally
             {
@@ -139,6 +142,7 @@
             var status = new NewsSearchIndexStatus
             {
                 IndexPath = this.indexPath,
+                SchemaVersion = SchemaVersion,
                 IsRebuilding = this.isRebuilding,
                 RebuildProcessed = Volatile.Read(ref this.rebuildProcessed),
                 RebuildTotal = Volatile.Read(ref this.rebuildTotal),
@@ -156,7 +160,17 @@
                 var searcher = manager.Acquire();
                 try
                 {
-                    status.DocumentsCount = searcher.IndexReader.NumDocs;
+                    var reader = searcher.IndexReader;
+                    status.DocumentsCount = reader.NumDocs;
+                    status.DeletedDocumentsCount = reader.MaxDoc - reader.NumDocs;
+                    status.SegmentsCount = reader.Leaves.Count;
+                    if (reader is DirectoryReader directoryReader)
+                    {
+                        var state = IndexState.From(directoryReader.IndexCommit.UserData);
+                        status.IndexSchemaVersion = state.Version;
+                        status.LastId = state.LastId;
+                        status.LastModifiedOn = state.LastModifiedOn;
+                    }
                 }
                 finally
                 {
@@ -287,6 +301,40 @@
             }
 
             return ids;
+        }
+
+        private NewsSearchResult SearchNewestFirst(Query query, int skip, int take)
+        {
+            var manager = this.GetSearcherManager();
+            if (manager == null)
+            {
+                return NewsSearchResult.Unavailable;
+            }
+
+            skip = Math.Max(skip, 0);
+            take = Math.Max(take, 0);
+            var searcher = manager.Acquire();
+            try
+            {
+                // The collector allocates room for skip + take hits up front, so a page past the last one only counts.
+                var maxDoc = searcher.IndexReader.MaxDoc;
+                if (take == 0 || skip >= maxDoc)
+                {
+                    var counter = new TotalHitCountCollector();
+                    searcher.Search(query, counter);
+                    return new NewsSearchResult(counter.TotalHits, Array.Empty<int>());
+                }
+
+                var hits = searcher.Search(query, null, Math.Min(skip + take, maxDoc), NewestFirst);
+                var ids = hits.ScoreDocs.Skip(skip)
+                    .Select(x => int.Parse(searcher.Doc(x.Doc).Get(NewsSearchDocument.IdField), CultureInfo.InvariantCulture))
+                    .ToList();
+                return new NewsSearchResult(hits.TotalHits, ids);
+            }
+            finally
+            {
+                manager.Release(searcher);
+            }
         }
 
         private void SyncIndex(IDeletableEntityRepository<News> newsRepository, CancellationToken cancellationToken)

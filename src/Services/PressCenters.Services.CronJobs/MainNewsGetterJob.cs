@@ -21,6 +21,8 @@
 
     public class MainNewsGetterJob
     {
+        public const string RecurringJobId = "MainNewsGetterJob";
+
         private readonly IDeletableEntityRepository<MainNewsSource> mainNewsSourcesRepository;
 
         private readonly IDeletableEntityRepository<MainNews> mainNewsRepository;

@@ -1,18 +1,73 @@
-﻿@model PressCenters.Web.Areas.Administration.ViewModels.Sources.IndexViewModel
+﻿@using PressCenters.Web.Areas.Administration.Services
+@model IList<SourceHealth>
 @{
-    this.ViewData["Title"] = "Sources admin";
+    this.ViewData["Title"] = "Sources";
+    string Local(DateTime? utc) => utc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "-";
+    string Badge(SourceStatus status) => status switch
+    {
+        SourceStatus.Failing => "text-bg-danger",
+        SourceStatus.NoJob => "text-bg-warning",
+        SourceStatus.Quiet => "text-bg-secondary",
+        SourceStatus.Retired => "text-bg-light",
+        _ => "text-bg-success",
+    };
 }
 
-<table class="table table-bordered table-hover table-striped">
-    <tr>
-        <th>Source</th>
-        <th>Last news</th>
-    </tr>
-    @foreach (var source in this.Model.Sources)
-    {
+<p class="text-muted">
+    The sources that need attention first: a failed last run, no Hangfire job, or nothing published for
+    @SourceHealth.QuietAfter.TotalDays days (the site may have moved its news; see TROUBLESHOOTING.md).
+    Each job runs every 10 minutes on the production server.
+</p>
+
+<table class="table table-sm table-hover align-middle">
+    <thead>
         <tr>
-            <td><a href="@source.SourceUrl" target="_blank">@source.Name</a></td>
-            <td><a asp-area="" asp-controller="News" asp-action="ById" asp-route-id="@source.LastNewsId">@source.LastNewsDate</a></td>
+            <th>Source</th>
+            <th>Status</th>
+            <th>Last published</th>
+            <th class="text-end">@SourceHealth.QuietAfter.TotalDays days</th>
+            <th class="text-end">Total</th>
+            <th>Last run</th>
+            <th>Next run</th>
+            <th></th>
         </tr>
-    }
+    </thead>
+    <tbody>
+        @foreach (var source in this.Model)
+        {
+            <tr>
+                <td><a href="@source.Url" target="_blank" rel="noopener" title="@source.Name&#10;@source.TypeName">@source.ShortName</a></td>
+                <td><span class="badge @Badge(source.Status)">@source.Status</span></td>
+                <td>
+                    @if (source.LastAddedNewsId != null)
+                    {
+                        <a asp-area="" asp-controller="News" asp-action="ById" asp-route-id="@source.LastAddedNewsId" title="The news added last">@source.LastNewsOn?.ToString("dd.MM.yyyy")</a>
+                    }
+                    else
+                    {
+                        <span>-</span>
+                    }
+                </td>
+                <td class="text-end">@source.RecentNewsCount.ToString("N0")</td>
+                <td class="text-end">@source.NewsCount.ToString("N0")</td>
+                <td>@Local(source.LastRunUtc) @source.LastJobState</td>
+                <td>@Local(source.NextRunUtc)</td>
+                <td>
+                    @if (source.JobId != null)
+                    {
+                        <form method="post" asp-area="Administration" asp-controller="Sources" asp-action="RunNow" asp-route-id="@source.Id">
+                            <button type="submit" class="btn btn-sm btn-outline-secondary">Run now</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+            @if (source.Error != null)
+            {
+                <tr>
+                    <td></td>
+                    <td colspan="7" class="text-danger small text-break">@source.Error</td>
+                </tr>
+            }
+        }
+    </tbody>
 </table>

@@ -11,7 +11,32 @@
         /// </summary>
         public int? DocumentsCount { get; set; }
 
+        /// <summary>
+        /// Gets or sets the deleted or replaced documents that are still in the segments until a merge.
+        /// </summary>
+        public int? DeletedDocumentsCount { get; set; }
+
+        public int? SegmentsCount { get; set; }
+
         public long SizeInBytes { get; set; }
+
+        /// <summary>
+        /// Gets or sets the schema version the index was built with; a different <see cref="SchemaVersion"/> makes the
+        /// next sync build it again.
+        /// </summary>
+        public string IndexSchemaVersion { get; set; }
+
+        public string SchemaVersion { get; set; }
+
+        /// <summary>
+        /// Gets or sets the newest news id the index has taken.
+        /// </summary>
+        public int? LastId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the newest News.ModifiedOn (UTC) the index has taken.
+        /// </summary>
+        public DateTime? LastModifiedOn { get; set; }
 
         public bool IsRebuilding { get; set; }
 
