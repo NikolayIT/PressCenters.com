@@ -46,9 +46,19 @@
                                           "PressCenters.Services.Sources.MainNews.ReutersMainNewsProvider"),*/
                                   };
 
-            foreach (var mainNewsSource in mainNewsSources)
+            // Shown after the others, under a "Спорт" heading of their own.
+            var sportMainNewsSources = new List<(string Name, string Url, string TypeName)>
+                                       {
+                                           ("Sportal.bg", "https://sportal.bg",
+                                               "PressCenters.Services.Sources.MainNews.SportalBgMainNewsProvider"),
+                                       };
+
+            var allMainNewsSources = mainNewsSources.Select(x => (Source: x, IsSport: false))
+                .Concat(sportMainNewsSources.Select(x => (Source: x, IsSport: true)));
+            foreach (var (mainNewsSource, isSport) in allMainNewsSources)
             {
-                if (!dbContext.MainNewsSources.Any(x => x.TypeName == mainNewsSource.TypeName))
+                var existing = dbContext.MainNewsSources.FirstOrDefault(x => x.TypeName == mainNewsSource.TypeName);
+                if (existing == null)
                 {
                     dbContext.MainNewsSources.Add(
                         new MainNewsSource
@@ -56,7 +66,12 @@
                             TypeName = mainNewsSource.TypeName,
                             Name = mainNewsSource.Name,
                             Url = mainNewsSource.Url,
+                            IsSport = isSport,
                         });
+                }
+                else if (existing.IsSport != isSport)
+                {
+                    existing.IsSport = isSport;
                 }
             }
 

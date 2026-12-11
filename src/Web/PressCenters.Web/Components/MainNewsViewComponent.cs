@@ -31,7 +31,11 @@
             var news = this.mainNewsRepository.All()
                 .Where(x => latestIds.Contains(x.Id))
                 .OrderByDescending(x => x.CreatedOn).To<MainNewsViewModel>().ToList();
-            var viewModel = new MainNewsComponentViewModel { MainNews = news };
+            var viewModel = new MainNewsComponentViewModel
+            {
+                MainNews = news.Where(x => !x.SourceIsSport).ToList(),
+                SportNews = news.Where(x => x.SourceIsSport).ToList(),
+            };
             return this.View(viewModel);
         }
     }

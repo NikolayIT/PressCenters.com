@@ -84,7 +84,8 @@ row with the same remote id already exists for that source, it is skipped.
 
 `MainNews` is a separate, simpler concept: homepage "top story" providers derive from
 `BaseMainNewsProvider` (`Sources/MainNews/`, e.g. BTA, CNN, Reuters, Nova) and return a single
-`RemoteMainNews` headline.
+`RemoteMainNews` headline. Sports sites (Sportal.bg) go in the seeder's `sportMainNewsSources` list
+(`MainNewsSource.IsSport`, kept in sync on startup): the sidebar shows them after the others, under "Спорт".
 
 ### Source registration & scheduling (reflection-driven)
 

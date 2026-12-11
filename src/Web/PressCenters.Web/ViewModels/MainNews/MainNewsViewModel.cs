@@ -22,6 +22,8 @@
 
         public string SourceUrl { get; set; }
 
+        public bool SourceIsSport { get; set; }
+
         public DateTime CreatedOn { get; set; }
     }
 }

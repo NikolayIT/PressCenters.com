@@ -11,7 +11,7 @@
     // "top story" tiles). Each provider is resolved the same way the Hangfire MainNewsGetterJob resolves it
     // -- by fully-qualified type name via reflection -- so a typo in the seeder's TypeName, or a provider
     // whose markup has drifted, is caught here in one place instead of silently leaving a stale homepage tile.
-    // Keep this list in sync with the non-commented entries in MainNewsSourcesSeeder.
+    // Keep this list in sync with the non-commented entries in MainNewsSourcesSeeder (the sports ones included).
     public class SeededMainNewsProvidersTests
     {
         [Theory]
@@ -26,6 +26,7 @@
         [InlineData("PressCenters.Services.Sources.MainNews.MediapoolBgMainNewsProvider", "mediapool.bg")]
         [InlineData("PressCenters.Services.Sources.MainNews.BnrBgMainNewsProvider", "bnr")]
         [InlineData("PressCenters.Services.Sources.MainNews.GuardianMainNewsProvider", "theguardian.com")]
+        [InlineData("PressCenters.Services.Sources.MainNews.SportalBgMainNewsProvider", "sportal.bg")]
         public void SeededProviderShouldReturnAValidMainNews(string typeName, string expectedHost)
         {
             var provider = ReflectionHelpers.GetInstance<BaseMainNewsProvider>(typeName);

@@ -17,6 +17,9 @@
 
         public string Url { get; set; }
 
+        // A sports site: its headline is shown after the others, under a heading of its own.
+        public bool IsSport { get; set; }
+
         public virtual ICollection<MainNews> MainNews { get; set; }
     }
 }
